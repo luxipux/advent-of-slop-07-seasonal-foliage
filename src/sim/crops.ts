@@ -29,8 +29,8 @@ export interface CropSpec {
 
 export const CROPS: Record<CropKind, CropSpec> = {
   pepper: {
-    kind: 'pepper', tMin: 12, tOpt: 27, tMax: 36, ecOpt: 2.0, ecMax: 3.3, nodeCost: 0.34,
-    internode: 5, leafSize: 8.5, maxSegs: 52, maxLeaves: 60, autumnSens: 1, chillTemp: 6, leafLife: 80, perennial: true,
+    kind: 'pepper', tMin: 12, tOpt: 27, tMax: 36, ecOpt: 2.0, ecMax: 3.3, nodeCost: 0.3,
+    internode: 3.6, leafSize: 8.5, maxSegs: 52, maxLeaves: 60, autumnSens: 1, chillTemp: 6, leafLife: 80, perennial: true,
   },
   tomato: {
     kind: 'tomato', tMin: 10, tOpt: 24, tMax: 34, ecOpt: 2.4, ecMax: 3.8, nodeCost: 0.42,

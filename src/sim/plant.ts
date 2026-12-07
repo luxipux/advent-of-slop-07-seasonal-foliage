@@ -115,7 +115,7 @@ export function createPlant(cultivarId: string, slot: number, maxHeight: number,
   const rootLen = spec.kind === 'lettuce' ? 0.6 : spec.internode * 0.8;
   const p: Plant = {
     id, slot, cultivar, spec,
-    age: 0, carbon: 0, nodes: 0, crownAt: rng.int(7, 9),
+    age: 0, carbon: 0, nodes: 0, crownAt: rng.int(6, 8),
     segs: [{ parent: -1, bend: 0, abs: 0, len: 0.3, targetLen: rootLen, tip: true, order: 0, branchNodes: 0, height: rootLen }],
     leaves: [], fruits: [],
     status: nut4(1), water: 1, dormancy: 0, wasDormant: false, autumn: 0, salt: 0, stress: 0, bolt: 0,
@@ -225,6 +225,8 @@ function addNode(p: Plant, env: Env, rng: Rng): boolean {
       t.tip = false;
       if (c < 0) return true; // reached the LED bar: the grower pinches the tip
       addLeaf(p, c, side, rng.range(0.85, 1.25), t.order === 0 ? 1 : 0.86, env, rng);
+      // Chilli nodes often carry a second, smaller leaf.
+      if (t.order >= 1 && rng.chance(0.6)) addLeaf(p, c, -side, rng.range(0.7, 1.1), 0.7, env, rng);
       if (t.order >= 1 && repro && rng.chance(0.55)) addFlower(p, c, -side, rng);
       return true;
     }

@@ -32,7 +32,7 @@ export const SLOTS: readonly Slot[] = TIERS.flatMap((tier, t) =>
   SLOT_X.map((x, i) => ({ index: t * 4 + i, tier: t, x, y: tier.y, maxHeight: tier.y - tier.ledY - 6 })),
 );
 
-export const RESERVOIR = { x0: 262, x1: 326, y0: 180, y1: WORLD.floor } as const;
+export const RESERVOIR = { x0: 262, x1: 336, y0: 182, y1: WORLD.floor } as const;
 export const WINDOW = { x0: 8, x1: 64, y0: 26, y1: 140 } as const;
 export const CONTRAPTION = { x0: 252, x1: 338, y0: 84, y1: 178 } as const;
 

@@ -86,13 +86,13 @@ export function layoutPlant(p: Plant, baseX: number, baseY: number, sway = 0): P
     if (kind === 'lettuce' && leaf.seg === 0 && !leaf.cot) {
       const outer = rosette > 1 ? 1 - r / (rosette - 1) : 0;
       r++;
-      ang = -DOWN + leaf.side * (0.12 + 1.3 * outer + 0.12 * leaf.shape) + sway * 0.2;
+      ang = -DOWN + leaf.side * (0.1 + 1.05 * outer + 0.12 * leaf.shape) + sway * 0.2;
       x = baseX + leaf.side * outer * 1.5;
       y = baseY - 0.5;
     } else {
       ang = (abs[leaf.seg] ?? 0) - DOWN + leaf.side * leaf.angle;
     }
-    const droop = clamp(0.08 + 0.18 * smoothstep(0, 30, leaf.age) + 0.35 * leaf.dead + droopAll + 0.1 * old) * (kind === 'lettuce' ? 0.45 : 1);
+    const droop = clamp(0.08 + 0.18 * smoothstep(0, 30, leaf.age) + 0.35 * leaf.dead + droopAll + 0.1 * old) * (kind === 'lettuce' ? 0.15 : 1);
     ang += angleDiff(ang, DOWN) * droop;
     const w = 1 - 0.45 * leaf.turn;
     const len = leaf.size * (1 - 0.3 * leaf.turn);
