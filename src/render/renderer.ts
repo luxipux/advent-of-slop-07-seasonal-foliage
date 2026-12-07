@@ -161,7 +161,7 @@ export class Renderer {
 
     // Lighting: the LED colour tints the room, darkness when the lamps are off.
     const outdoor = outdoorLight(world.season, world.hour);
-    const dayDark = (1 - c.intensity) * 0.38;
+    const dayDark = (1 - c.intensity) * 0.3;
     const nightDark = 0.64 - 0.25 * outdoor;
     // Above a day per second the eye sees the average: no strobing between day and night.
     const blur = Math.min(1, Math.max(0, (fs.speedHours - 6) / 18));
@@ -173,7 +173,7 @@ export class Renderer {
     if (this.lit > 0.02) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.45), (0.35 + 0.2 * (1 - c.white)) * this.lit);
+      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.45), (0.25 + 0.2 * (1 - c.white)) * this.lit);
       ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
       ctx.restore();
     }

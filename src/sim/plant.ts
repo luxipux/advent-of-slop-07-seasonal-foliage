@@ -339,7 +339,7 @@ export function stepPlant(p: Plant, env: Env, avail: Nut4, ec: number, pump: boo
     }
   }
   const autumnDrive = (0.5 * clamp((12.5 - env.photoperiod) / 3.5) + 0.5 * clamp((17 - T) / 7)) * s.autumnSens;
-  p.autumn = approach(p.autumn, autumnDrive, dt, 4);
+  p.autumn = approach(p.autumn, autumnDrive, dt, 3);
 
   // Lettuce bolts in long, hot days.
   if (s.kind === 'lettuce' && env.photoperiod >= 14 && T >= 23 && p.age > 20) p.bolt += dt * 0.12;
@@ -373,10 +373,10 @@ export function stepPlant(p: Plant, env: Env, avail: Nut4, ec: number, pump: boo
     if (leaf.size < leaf.targetSize) leaf.size += (leaf.targetSize - leaf.size) * clamp((0.03 + 0.6 * growth) * dt * 1.4);
 
     const lifeFade = smoothstep(s.leafLife * 0.8, s.leafLife * 1.3, leaf.age) + (leaf.cot ? smoothstep(14, 24, leaf.age) : 0);
-    const chlTarget = clamp(1 - p.autumn * (0.45 + 0.65 * old) - p.dormancy * 0.6 * (0.4 + old) - lifeFade);
-    leaf.chl = approach(leaf.chl, chlTarget, dt, chlTarget < leaf.chl ? 3 : 7);
+    const chlTarget = clamp(1 - p.autumn * (0.55 + 0.8 * old) - p.dormancy * 0.6 * (0.4 + old) - lifeFade);
+    leaf.chl = approach(leaf.chl, chlTarget, dt, chlTarget < leaf.chl ? 2.4 : 7);
     // Cold plus light makes anthocyanin (red and purple), more so under blue light.
-    const anthTarget = clamp(leafAnth * (0.55 + 0.45 * clamp(env.dli)) + (cold * 0.55 * (0.4 + 0.6 * env.blueness) * (0.3 + 0.7 * clamp(env.dli)) + p.autumn * 0.4 * old) * s.autumnSens);
+    const anthTarget = clamp(leafAnth * (0.55 + 0.45 * clamp(env.dli)) + (cold * 0.55 * (0.4 + 0.6 * env.blueness) * (0.3 + 0.7 * clamp(env.dli)) + p.autumn * 0.6 * old * old) * s.autumnSens);
     leaf.anth = approach(leaf.anth, anthTarget, dt, 4);
 
     // Mobile nutrients (N, Mg, K) are moved out of old leaves first; iron is immobile, so the youngest leaves show it.

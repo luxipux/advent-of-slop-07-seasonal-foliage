@@ -1,32 +1,65 @@
-# My Advent of AI Slop entry
+# Seasonal foliage
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 7 of [Advent of AI Slop](https://advent-of-slop.quesma.com): an indoor hydroponic greenhouse where you are the
+weather. A vertical NFT rack of chillies, Micro-Tom cherry tomatoes, basil and lettuce grows under LED bars, and you
+set the day length, the temperature and the colour of the light. Spring brings pale new leaves, summer dense dark
+green and ripening pods, autumn yellow, orange and red, and winter leaf drop and dormant chillies that wake up again
+in spring. Leaves flutter down, slide off the channels, and a robot vacuum composts them.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+**Play it:** https://luxipux.github.io/advent-of-slop-07-seasonal-foliage/
 
-## Publishing
+![The greenhouse in autumn](public/preview.png)
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+## What you can do
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+- **Climate:** pick a season, let a compressed 48-day year run by itself, or set day length, temperature and the LED
+  bars (power, blue to red, white) by hand. Red light stretches stems, blue keeps them compact, cold plus light
+  brings out anthocyanin reds. Switch the pump off and the roots in the NFT film dry out within hours.
+- **Nutrients:** EC and pH dials. A weak solution starves the old leaves of nitrogen, high pH locks out iron, acid
+  solutions block magnesium and potassium, too much EC burns leaf tips, too much potassium blocks magnesium. You
+  cannot see the nutrients directly: send a sample to the lab and wait two greenhouse days, or read the leaves.
+- **Leaf doctor:** tap a leaf, look at it under white light (the grow lights lie about colours), and say what is
+  wrong: nitrogen (old leaves, evenly yellow), magnesium (old leaves, yellow between green veins), iron (newest
+  leaves, pale with green veins), potassium (old leaves, brown edges), salt burn, chilling injury, or plain autumn.
+  Then fix it, and watch the new leaves come out green. Scorched tissue stays scorched, as it does in real life.
+- **Dosing contraption:** every hand dose goes through a gantry crane, a marble run, a seesaw and a funnel. The
+  rubber duck in the reservoir approves.
+- **Harvest:** chillies ripen green to red or yellow, and a Scoville meter shows how hot they came out: warm,
+  bright days and a little stress make hotter pods. Lettuce bolts in long hot days. Basil flowers if you never pick it.
+- **The greenhouse gremlin** sabotages the nutrient shelf now and then. Fourteen trophies.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+Time-lapse runs from one greenhouse hour to three days per second. Keys: space pauses, 1 to 4 set the speed.
 
-## More
+## How it is built
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+- `src/sim/`: the simulation, with no DOM. Seeded random numbers, a fixed step of 5 greenhouse minutes for the
+  plants, and a separate fixed real-time step for falling leaves, so frame rate never changes how plants grow.
+  Plants are small procedural structures (stem segments, leaves, flowers, fruit): chillies fork in twos with a
+  flower in each fork, Micro-Tom ends in a truss, basil has opposite leaves, lettuce is a rosette that can bolt.
+- `src/render/`: Canvas 2D drawing of the room, the plants, the symptoms, the window view and the contraption.
+- `src/ui/`, `src/main.ts`, `src/audio.ts`: the controls, the main loop and synthesised sound.
+- `test/sim.test.ts`: headless tests of the simulation (`pnpm test`), for example that high pH shows up as iron
+  chlorosis on young leaves and that same seed and inputs give the same greenhouse.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+The botany is simplified but follows the usual horticulture rules: mobile versus immobile nutrients, the pH
+availability chart for hydroponics, cardinal temperatures per crop, fruit set failing in heat and cold, chillies as
+perennials that can be overwintered dormant.
 
 ```sh
 pnpm install
-pnpm dev      # http://localhost:5173/
+pnpm dev
+pnpm test
 pnpm build
 ```
+
+## Sources
+
+No external data, pictures, fonts or sounds: every drawing is generated in code and every sound is synthesised with
+the Web Audio API. Plant numbers are rough textbook values from general hydroponics and horticulture knowledge.
+
+## How it was made
+
+Built by Claude Opus 5.5 (`claude-opus-5-5`) working as an agent in the Claude app, with its file, shell and
+headless-browser tools, from one prompt describing the idea. Usage for the build was 93 model requests:
+190 uncached input tokens, about 288 thousand cache-write tokens, about 27.5 million cache-read tokens and about
+218 thousand output tokens.

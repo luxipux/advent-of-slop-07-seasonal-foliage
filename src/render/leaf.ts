@@ -7,6 +7,7 @@ export const css = (c: RGB, a = 1): string =>
 const YOUNG: RGB = [132, 194, 74];
 const MATURE: RGB = [38, 100, 44];
 const CAROT: RGB = [238, 200, 60];
+const LIME: RGB = [176, 190, 58];
 const CAROT_ORANGE: RGB = [232, 128, 30];
 const ANTH: RGB = [146, 22, 56];
 const DEAD: RGB = [124, 86, 50];
@@ -26,9 +27,11 @@ export function leafLook(leaf: Leaf, crop: CropKind): LeafLook {
   if (crop === 'lettuce') green = mixRgb(green, [118, 178, 66], 0.55);
   else if (crop === 'basil') green = mixRgb(green, [62, 142, 52], 0.5);
   else if (crop === 'tomato') green = mixRgb(green, [56, 112, 52], 0.3);
-  const c = Math.pow(clamp(leaf.chl * (1 - 0.82 * leaf.sym.n)), 1.6);
+  const c = Math.pow(clamp(leaf.chl * (1 - 0.82 * leaf.sym.n)), 1.3);
   const carot = mixRgb(CAROT, CAROT_ORANGE, clamp(leaf.anth * 1.1 + (1 - leaf.chl) * 0.35));
-  let fill = mixRgb(carot, green, c);
+  // Green fades through a clear yellow-green rather than olive, as chlorophyll breaks down.
+  const mid = mixRgb(LIME, carot, 0.35);
+  let fill = c > 0.5 ? mixRgb(mid, green, (c - 0.5) * 2) : mixRgb(carot, mid, c * 2);
   // Veins hold their green longest, except in nitrogen hunger where the whole leaf pales evenly.
   let vein = mixRgb(fill, [168, 212, 118], 0.32 * (1 - maturity * 0.35));
   // Magnesium: yellow between the veins of older leaves.
