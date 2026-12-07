@@ -1,7 +1,7 @@
 // Wires the simulation, the renderer and the UI together, and runs the fixed-timestep loop.
 import './style.css';
 import { Sound } from './audio.ts';
-import { Contraption } from './render/contraption.ts';
+import { DosingStation } from './render/dosing.ts';
 import { Renderer, type LeafPick } from './render/renderer.ts';
 import { autoYearClimate, PARTICLE_DT, World, type SimEvent } from './sim/index.ts';
 import { h, setText } from './ui/dom.ts';
@@ -19,9 +19,9 @@ world.controls.autoYear = true;
 Object.assign(world.controls, autoYearClimate(world.yearPhase));
 
 const sound = new Sound();
-const contraption = new Contraption();
-contraption.onDose = (n) => world.dose(n);
-contraption.onSound = (s) => sound.contraption(s);
+const dosing = new DosingStation();
+dosing.onDose = (n) => world.dose(n);
+dosing.onSound = (s) => sound.dosing(s);
 
 const canvas = h('canvas', { class: 'view', 'aria-label': 'The greenhouse. In the leaf doctor, click or tap a leaf to inspect it.' });
 const hudDay = h('span', { class: 'hud-day' });
@@ -36,7 +36,7 @@ const stage = h('div', { class: 'stage' }, canvas, hud, toasts);
 
 let inspect = false;
 let hover: LeafPick | null = null;
-const panel = new Panel(world, contraption, sound, (tab) => {
+const panel = new Panel(world, dosing, sound, (tab) => {
   inspect = tab === 'doctor';
   stage.classList.toggle('inspecting', inspect);
   if (!inspect) hover = null;
@@ -150,10 +150,10 @@ function frame(now: number): void {
     }
     if (k >= 8) partAcc = 0;
   }
-  contraption.update(dt);
+  dosing.update(dt, world.solution, world.controls.phTarget);
   for (const e of world.drainEvents()) handle(e);
   sound.update(world.controls.pump);
-  renderer.draw(world, contraption, { time, inspect, hover, selected: panel.selected, speedHours: panel.paused ? 0 : SPEEDS[panel.speed]?.hours ?? 6 }, dt);
+  renderer.draw(world, dosing, { time, inspect, hover, selected: panel.selected, speedHours: panel.paused ? 0 : SPEEDS[panel.speed]?.hours ?? 6 }, dt);
   updateHud();
   panel.refresh();
   requestAnimationFrame(frame);
@@ -161,4 +161,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Handy in the console: greenhouse.world.applyPreset('winter').
-(window as unknown as { greenhouse: unknown }).greenhouse = { world, panel, contraption, renderer };
+(window as unknown as { greenhouse: unknown }).greenhouse = { world, panel, dosing, renderer };

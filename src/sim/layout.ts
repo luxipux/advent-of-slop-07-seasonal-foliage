@@ -41,8 +41,12 @@ export interface PlantLayout {
 
 const DOWN = Math.PI / 2;
 
-/** sway: radians of bend at the top of the plant (air from the fans), 0 for a still layout. */
-export function layoutPlant(p: Plant, baseX: number, baseY: number, sway = 0): PlantLayout {
+/**
+ * sway: radians of bend at the top of the plant (air from the fans), 0 for a still layout.
+ * baseAngle: the lean of the plant where it leaves its pot (tower ports point outwards).
+ * leafScale: drawing scale for leaves. spread: how far branches splay out (drawing only).
+ */
+export function layoutPlant(p: Plant, baseX: number, baseY: number, sway = 0, baseAngle = 0, leafScale = 1, spread = 1): PlantLayout {
   const n = p.segs.length;
   const desc = new Array<number>(n).fill(0);
   for (let i = n - 1; i > 0; i--) {
@@ -57,7 +61,9 @@ export function layoutPlant(p: Plant, baseX: number, baseY: number, sway = 0): P
     const s = p.segs[i];
     if (s === undefined) continue;
     const parent = s.parent >= 0 ? segs[s.parent] : undefined;
-    const a = (s.parent >= 0 ? (abs[s.parent] ?? 0) : 0) + s.bend + sway * (0.06 + 0.04 * s.order);
+    // A leaning start bends back towards vertical over the first few segments (phototropism).
+    const straighten = s.parent >= 0 && s.order === 0 ? -(abs[s.parent] ?? 0) * 0.22 : 0;
+    const a = (s.parent >= 0 ? (abs[s.parent] ?? 0) : baseAngle) + s.bend * (s.order >= 1 ? spread : 1) + straighten + sway * (0.06 + 0.04 * s.order);
     abs[i] = a;
     const x0 = parent ? parent.x1 : baseX;
     const y0 = parent ? parent.y1 : baseY;
@@ -95,7 +101,7 @@ export function layoutPlant(p: Plant, baseX: number, baseY: number, sway = 0): P
     const droop = clamp(0.08 + 0.18 * smoothstep(0, 30, leaf.age) + 0.35 * leaf.dead + droopAll + 0.1 * old) * (kind === 'lettuce' ? 0.15 : 1);
     ang += angleDiff(ang, DOWN) * droop;
     const w = 1 - 0.45 * leaf.turn;
-    const len = leaf.size * (1 - 0.3 * leaf.turn);
+    const len = leaf.size * leafScale * (1 - 0.3 * leaf.turn);
     leaves.push({ leaf, x, y, ang, len, w, cx: x + Math.cos(ang) * len * 0.55, cy: y + Math.sin(ang) * len * 0.55 });
   });
 

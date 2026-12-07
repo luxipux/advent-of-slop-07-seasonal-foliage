@@ -1,14 +1,14 @@
 // Draws a World onto a canvas. Reads the simulation, never changes it.
 import {
-  ledColor, layoutPlant, mixRgb, SLOTS, WINDOW, WORLD,
+  clamp, layoutPlant, ledColor, mixRgb, SLOTS, WORLD,
   type FallingLeaf, type Litter, type PlantLayout, type Season, type World,
 } from '../sim/index.ts';
-import { drawPegboard, type Contraption } from './contraption.ts';
+import type { DosingStation } from './dosing.ts';
 import { css, drawLeaf } from './leaf.ts';
-import { drawNetPot, drawPlant } from './plants.ts';
+import { drawPlant } from './plants.ts';
 import {
-  drawChannels, drawClock, drawFan, drawLedBars, drawLedGlow, drawPlumbing, drawRack, drawReservoir, drawRobot, drawRoom,
-  drawWindowFrame, drawWindowGlass, outdoorLight,
+  drawBenchAndShelf, drawBulb, drawBulbGlow, drawChannel, drawClock, drawFan, drawGlazing, drawLedBars, drawLedGlow,
+  drawOutdoor, drawPlumbing, drawReservoir, drawRobot, drawTowers, drawWallAndFloor, outdoorLight,
 } from './scene.ts';
 
 export interface LeafPick {
@@ -26,6 +26,11 @@ export interface FrameState {
   speedHours: number;
 }
 
+/** Leaves are drawn a little larger than the simulation's centimetres, so the plants read well. */
+const LEAF_SCALE = 1.3;
+/** On narrow screens the view may crop to this span (the bench on the left is the first to go). */
+const NARROW = { x0: 40, x1: 300 } as const;
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -41,7 +46,7 @@ export class Renderer {
   private fade = 1;
   private darkness = 0.2;
   private lit = 1;
-  private bg: HTMLCanvasElement | null = null;
+  private static: HTMLCanvasElement | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -57,39 +62,44 @@ export class Renderer {
     this.ch = Math.max(1, r.height);
     this.canvas.width = Math.round(this.cw * this.dpr);
     this.canvas.height = Math.round(this.ch * this.dpr);
-    // Fit the room; on tall screens it sits low, with more ceiling above.
-    this.scale = Math.min(this.cw / WORLD.w, this.ch / WORLD.h);
-    this.ox = (this.cw - WORLD.w * this.scale) / 2;
-    this.oy = Math.max(0, (this.ch - WORLD.h * this.scale) * 0.75);
-    this.bg = null;
+    // Fill the width with the greenhouse; narrow screens crop the bench rather than shrink the plants.
+    const narrow = this.cw < 640;
+    const span = narrow ? NARROW.x1 - NARROW.x0 : WORLD.w;
+    const centre = narrow ? (NARROW.x0 + NARROW.x1) / 2 : WORLD.w / 2;
+    this.scale = Math.min(this.cw / span, this.ch / WORLD.h);
+    this.ox = this.cw / 2 - centre * this.scale;
+    // The floor sits at the bottom; extra height goes to the glass roof.
+    this.oy = this.ch - WORLD.h * this.scale;
+    this.static = null;
   }
 
-  /** The parts of the room that never change, drawn once per size. */
-  private background(): HTMLCanvasElement {
-    if (this.bg) return this.bg;
-    const bg = document.createElement('canvas');
-    bg.width = this.canvas.width;
-    bg.height = this.canvas.height;
-    const ctx = bg.getContext('2d');
+  private view(): [number, number, number, number] {
+    return [-this.ox / this.scale, -this.oy / this.scale, (this.cw - this.ox) / this.scale, (this.ch - this.oy) / this.scale];
+  }
+
+  /** Glazing bars, brick, floor, bench and shelf: drawn once per size over the live outdoor view. */
+  private staticLayer(): HTMLCanvasElement {
+    if (this.static) return this.static;
+    const layer = document.createElement('canvas');
+    layer.width = this.canvas.width;
+    layer.height = this.canvas.height;
+    const ctx = layer.getContext('2d');
     if (ctx) {
       const px = this.scale * this.dpr;
       ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
-      drawRoom(ctx, -this.ox / this.scale, -this.oy / this.scale, (this.cw - this.ox) / this.scale, (this.ch - this.oy) / this.scale);
-      drawRack(ctx);
-      drawPegboard(ctx);
+      const [x0, y0, x1, y1] = this.view();
+      drawGlazing(ctx, x0, y0, x1);
+      drawWallAndFloor(ctx, x0, x1, y1);
+      drawBenchAndShelf(ctx);
+      drawBulb(ctx);
     }
-    this.bg = bg;
-    return bg;
+    this.static = layer;
+    return layer;
   }
 
   toWorld(clientX: number, clientY: number): [number, number] {
     const r = this.canvas.getBoundingClientRect();
     return [(clientX - r.left - this.ox) / this.scale, (clientY - r.top - this.oy) / this.scale];
-  }
-
-  /** Screen position (CSS pixels, relative to the canvas) of a world point. */
-  toScreen(x: number, y: number): [number, number] {
-    return [x * this.scale + this.ox, y * this.scale + this.oy];
   }
 
   pickLeaf(world: World, clientX: number, clientY: number): LeafPick | null {
@@ -111,7 +121,7 @@ export class Renderer {
     return best;
   }
 
-  draw(world: World, contraption: Contraption, fs: FrameState, dt: number): void {
+  draw(world: World, dosing: DosingStation, fs: FrameState, dt: number): void {
     const ctx = this.ctx;
     const px = this.scale * this.dpr;
     const time = fs.time;
@@ -123,48 +133,58 @@ export class Renderer {
       this.fade = 0;
     }
     this.fade = Math.min(1, this.fade + dt / 2);
+    const [vx0, vy0, vx1, vy1] = this.view();
 
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.background(), 0, 0);
     ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
-    const vx0 = -this.ox / this.scale;
-    const vy0 = -this.oy / this.scale;
-    const vx1 = (this.cw - this.ox) / this.scale;
-    const vy1 = (this.ch - this.oy) / this.scale;
+    // The season outside, through the glass.
+    if (this.fade < 1 && this.prevSeason !== world.season) {
+      drawOutdoor(ctx, this.prevSeason, world.hour, time, vx0, vy0, vx1);
+      ctx.globalAlpha = this.fade;
+    }
+    drawOutdoor(ctx, world.season, world.hour, time, vx0, vy0, vx1);
+    ctx.globalAlpha = 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.staticLayer(), 0, 0);
+    ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
 
     drawClock(ctx, world.hour);
     drawFan(ctx, time);
-    drawPlumbing(ctx, c.pump, time);
-    drawChannels(ctx, c.pump, time);
     drawLedBars(ctx, c, env.lightOn || fs.speedHours >= 24);
-    contraption.draw(ctx, time);
-    drawReservoir(ctx, world.solution, c.pump, time, contraption.duckBob);
+    drawPlumbing(ctx, c.pump, time);
+    drawTowers(ctx, c.pump, time);
+    drawReservoir(ctx, world.solution, c.pump, time, dosing.duckBob);
+    dosing.draw(ctx, time, world.solution, c.ecTarget, c.phTarget);
 
+    // Tower plants first, then the channel in front with its lettuce and basil.
     this.layouts = [];
-    world.plants.forEach((p, i) => {
+    const drawSlot = (i: number): void => {
       const slot = SLOTS[i];
-      if (!slot) return;
-      drawNetPot(ctx, slot.x, slot.y);
-      if (!p) {
+      const p = world.plants[i];
+      if (!slot || !p) {
         this.layouts[i] = null;
         return;
       }
       const sway = 0.05 * Math.sin(time * 1.6 + i * 1.3) + 0.025 * Math.sin(time * 3.3 + i);
-      const lay = layoutPlant(p, slot.x, slot.y - 2, sway);
+      const bx = slot.x + slot.side * 2.2;
+      const by = slot.tower >= 0 ? slot.y - 1.6 : slot.y - 2;
+      const lay = layoutPlant(p, bx, by, sway, slot.lean, LEAF_SCALE, p.spec.kind === 'pepper' ? 1.6 : 1.25);
       this.layouts[i] = lay;
       drawPlant(ctx, p, lay, px, time);
-    });
+    };
+    SLOTS.forEach((s, i) => s.tower >= 0 && drawSlot(i));
+    drawChannel(ctx, c.pump, time);
+    SLOTS.forEach((s, i) => s.tower < 0 && drawSlot(i));
 
     for (const l of world.particles.litter) this.drawLitter(l, px);
     for (const f of world.particles.falling) this.drawFalling(f, px);
     drawRobot(ctx, world.particles.robot, time);
 
-    // Lighting: the LED colour tints the room, darkness when the lamps are off.
+    // Lighting. In a greenhouse the daylight comes in too; the LEDs add their colour on top.
     const outdoor = outdoorLight(world.season, world.hour);
-    const dayDark = (1 - c.intensity) * 0.3;
-    const nightDark = 0.64 - 0.25 * outdoor;
+    const dayDark = (1 - c.intensity) * 0.22 * (1 - outdoor * 0.6);
+    const nightDark = 0.66 - 0.5 * outdoor;
     // Above a day per second the eye sees the average: no strobing between day and night.
-    const blur = Math.min(1, Math.max(0, (fs.speedHours - 6) / 18));
+    const blur = clamp((fs.speedHours - 6) / 18);
     const frac = Math.min(1, c.photoperiod / 24);
     const lit = blur * frac + (1 - blur) * (env.lightOn ? 1 : 0);
     const target = lit * dayDark + (1 - lit) * nightDark;
@@ -173,26 +193,21 @@ export class Renderer {
     if (this.lit > 0.02) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.45), (0.25 + 0.2 * (1 - c.white)) * this.lit);
+      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.55), (0.2 + 0.2 * (1 - c.white)) * this.lit * (1 - outdoor * 0.5));
       ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
       ctx.restore();
     }
-    ctx.fillStyle = `rgba(8,14,32,${this.darkness.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.rect(vx0, vy0, vx1 - vx0, vy1 - vy0);
-    ctx.rect(WINDOW.x0, WINDOW.y0, WINDOW.x1 - WINDOW.x0, WINDOW.y1 - WINDOW.y0);
-    ctx.fill('evenodd');
+    // Night is a warm dark, not a cold blue one.
+    ctx.fillStyle = `rgba(30,18,24,${this.darkness.toFixed(3)})`;
+    ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
     if (this.lit > 0.02) {
       ctx.save();
       ctx.globalAlpha = this.lit;
-      drawLedGlow(ctx, c);
+      drawLedGlow(ctx, c, 1 - outdoor);
       ctx.restore();
     }
-    drawWindowGlass(ctx, world.season, this.prevSeason, this.fade, world.hour, time);
-    ctx.save();
-    ctx.globalAlpha = 1 - this.darkness * 0.8;
-    drawWindowFrame(ctx);
-    ctx.restore();
+    drawBulbGlow(ctx, clamp((this.darkness - 0.08) * 2.2));
+    dosing.drawLights(ctx, world.solution, c.ecTarget, c.phTarget);
 
     if (fs.inspect) {
       this.ring(fs.hover, 'rgba(255,255,255,0.9)', true);
@@ -217,7 +232,7 @@ export class Renderer {
 
   private drawFalling(f: FallingLeaf, px: number): void {
     const ctx = this.ctx;
-    const len = f.leaf.size * (f.leaf.cot ? 1 : 0.9);
+    const len = f.leaf.size * LEAF_SCALE * (f.leaf.cot ? 1 : 0.9);
     const w = f.resting ? 0.4 : 0.55 + 0.45 * Math.abs(Math.cos(f.phase));
     ctx.save();
     ctx.globalAlpha = f.alpha;
@@ -227,7 +242,7 @@ export class Renderer {
   }
 
   private drawLitter(l: Litter, px: number): void {
-    const len = l.leaf.size * 0.9;
+    const len = l.leaf.size * LEAF_SCALE * 0.9;
     drawLeaf(this.ctx, l.leaf, l.crop, l.x - Math.cos(l.rot) * len * 0.5, l.y - Math.sin(l.rot) * len * 0.5 - 0.3, l.rot, len, 0.35, px, l.leaf.anth > 0.25, true);
   }
 }

@@ -688,8 +688,8 @@ input[type='range'].spectrum {
     position: sticky;
     top: 0;
     z-index: 3;
-    height: min(46vh, 82vw);
-    min-height: 240px;
+    height: min(52vh, 96vw);
+    min-height: 260px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   }
 

@@ -77,7 +77,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'midnight-sun', title: 'Midnight sun', text: '72 hours of light without a night.', test: (w) => w.stats.midnightHours >= 72 },
   { id: 'salad', title: 'Salad days', text: '10 heads of lettuce.', test: (w) => w.stats.lettuce >= 10 },
   { id: 'pesto', title: 'Pesto pending', text: '10 bunches of basil.', test: (w) => w.stats.basil >= 10 },
-  { id: 'goldberg', title: 'Rube would be proud', text: '10 doses through the contraption.', test: (w) => w.stats.doses >= 10 },
+  { id: 'goldberg', title: 'Steady hand', text: '10 hand doses through the peristaltic pumps.', test: (w) => w.stats.doses >= 10 },
   { id: 'dead-sea', title: 'Dead Sea', text: 'EC above 3.5 mS/cm. Everything floats.', test: (w) => w.stats.maxEc > 3.5 },
   { id: 'leafba', title: 'Leafba', text: 'The robot vacuum composted 100 leaves.', test: (w) => w.stats.compost >= 100 },
 ];
@@ -304,7 +304,7 @@ export class World {
   private dropLeaves(p: Plant): void {
     const slot = SLOTS[p.slot];
     if (slot === undefined) return;
-    const lay = layoutPlant(p, slot.x, slot.y);
+    const lay = layoutPlant(p, slot.x, slot.y, 0, slot.lean);
     for (const lp of lay.leaves) {
       if (!lp.leaf.falling) continue;
       spawnLeaf(this.particles, snapshotLeaf(lp.leaf), p.spec.kind, lp.cx, lp.cy, lp.ang, this.rng);

@@ -1,6 +1,6 @@
 // Every sound is synthesised with the Web Audio API: pump hum, trickling water, fan, bubbles and the
-// contraption's clatter. Nothing is downloaded. Off until the player switches it on.
-import type { ContraptionSound } from './render/contraption.ts';
+// dosing pumps. Nothing is downloaded. Off until the player switches it on.
+import type { DosingSound } from './render/dosing.ts';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -143,15 +143,16 @@ export class Sound {
     src.stop(now + dur + 0.05);
   }
 
-  contraption(s: ContraptionSound): void {
+  dosing(s: DosingSound): void {
     switch (s) {
-      case 'crane': this.blip(140, 0.03, 0.6, 1.2, 'square'); break;
-      case 'roll': this.burst(500, 2, 0.08, 0.8); break;
-      case 'clack': this.blip(1800, 0.12, 0.05, 0.5, 'triangle'); this.blip(900, 0.08, 0.08, 0.6, 'triangle'); break;
-      case 'pour': this.burst(2200, 0.7, 0.1, 1.2); break;
-      case 'squeak':
-        this.blip(900, 0.08, 0.18, 1.6);
-        setTimeout(() => this.blip(1000, 0.07, 0.15, 1.5), 200);
+      case 'motor':
+        // A small stepper motor whirring for a couple of seconds.
+        this.blip(180, 0.025, 2.5, 1.05, 'square');
+        this.blip(360, 0.012, 2.5, 1.05, 'sawtooth');
+        break;
+      case 'drip':
+        this.blip(1400, 0.06, 0.12, 0.55);
+        setTimeout(() => this.blip(1100, 0.04, 0.1, 0.6), 160);
         break;
     }
   }

@@ -1,6 +1,6 @@
 // The control panel: time, climate, nutrient solution, the leaf doctor, harvest and trophies.
 import type { Sound } from '../audio.ts';
-import type { Contraption } from '../render/contraption.ts';
+import type { DosingStation } from '../render/dosing.ts';
 import { drawLeaf } from '../render/leaf.ts';
 import type { LeafPick } from '../render/renderer.ts';
 import {
@@ -38,7 +38,7 @@ export class Panel {
   selected: LeafPick | null = null;
   private diagnosis: DiagnosisResult | null = null;
   private readonly world: World;
-  private readonly contraption: Contraption;
+  private readonly dosing: DosingStation;
   private readonly sound: Sound;
   private readonly onTab: (t: Tab) => void;
   private readonly sections = new Map<Tab, HTMLElement>();
@@ -73,9 +73,9 @@ export class Panel {
   private trophyCount!: HTMLElement;
   private renderedTrophies = -1;
 
-  constructor(world: World, contraption: Contraption, sound: Sound, onTab: (t: Tab) => void) {
+  constructor(world: World, dosing: DosingStation, sound: Sound, onTab: (t: Tab) => void) {
     this.world = world;
-    this.contraption = contraption;
+    this.dosing = dosing;
     this.sound = sound;
     this.onTab = onTab;
     const tabs: [Tab, string][] = [['climate', 'Climate'], ['solution', 'Nutrients'], ['doctor', 'Leaf doctor'], ['harvest', 'Harvest'], ['trophies', 'Trophies']];
@@ -212,7 +212,7 @@ export class Panel {
       h('p', { class: 'note' }, 'The dosing pumps hold these set points. Strength (EC) and acidity (pH) decide what the roots can take up.'),
       h('div', { class: 'knobs' }, this.ecKnob.el, this.phKnob.el),
       h('h3', {}, 'Dose by hand'),
-      h('p', { class: 'note' }, 'Each dose goes through the contraption on the pegboard.'),
+      h('p', { class: 'note' }, 'Each dose runs one of the peristaltic pumps beside the reservoir. The controller handles pH by itself.'),
       doses,
       this.machineNote,
       h('div', { class: 'row' }, h('button', { class: 'secondary', onclick: () => this.world.changeReservoir() }, 'Change the reservoir'), this.labButton),
@@ -222,7 +222,7 @@ export class Panel {
   }
 
   dose(n: Nutrient): void {
-    this.contraption.request(n);
+    this.dosing.request(n);
     this.refresh(true);
   }
 
@@ -374,8 +374,8 @@ export class Panel {
       this.phKnob.set(c.phTarget);
       this.ecKnob.setReading(`Meter ${sol.ec.toFixed(2)}`, sol.ec < 0.9 || sol.ec > 3.2);
       this.phKnob.setReading(`Meter ${sol.ph.toFixed(2)}`, sol.ph < 5.2 || sol.ph > 6.6);
-      const pending = this.contraption.pending;
-      setText(this.machineNote, pending ? `In the machine: ${pending} dose${pending > 1 ? 's' : ''}.` : `Marbles used so far: ${this.contraption.marbles}.`);
+      const pending = this.dosing.pending;
+      setText(this.machineNote, pending ? `Pumping: ${pending} dose${pending > 1 ? 's' : ''} on the way.` : `Hand doses so far: ${this.dosing.doses}.`);
       this.gremlin.checked = c.incidents;
       this.renderLab();
     } else if (this.tab === 'doctor') {
@@ -474,7 +474,7 @@ function hint(id: string): string {
   const hints: Record<string, string> = {
     'first-harvest': 'Pick something.', 'pepper-50': 'Lots of chillies.', dragon: 'Grow a really hot one.', 'leaf-peeper': 'Watch the leaves fall.',
     doctor: 'Diagnose correctly, five times.', quack: 'Diagnose badly.', vivaldi: 'See every season.', overwinter: 'Put a chilli to sleep, then wake it.',
-    'midnight-sun': 'Never switch the lights off.', salad: 'Lettuce, lots of it.', pesto: 'Basil, lots of it.', goldberg: 'Keep the marbles rolling.',
+    'midnight-sun': 'Never switch the lights off.', salad: 'Lettuce, lots of it.', pesto: 'Basil, lots of it.', goldberg: 'Dose by hand, often.',
     'dead-sea': 'Way too much salt.', leafba: 'Let the robot do its job.',
   };
   return hints[id] ?? '';

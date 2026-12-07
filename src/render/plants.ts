@@ -10,20 +10,6 @@ export function fruitColor(p: Plant, f: Fruit): RGB {
   return f.ripe < 0.5 ? mixRgb(unripe, c.midColor, f.ripe * 2) : mixRgb(c.midColor, c.fruitColor, (f.ripe - 0.5) * 2);
 }
 
-export function drawNetPot(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.fillStyle = '#2b2b27';
-  ctx.beginPath();
-  ctx.moveTo(x - 3.2, y - 1.6);
-  ctx.lineTo(x + 3.2, y - 1.6);
-  ctx.lineTo(x + 2.6, y + 0.4);
-  ctx.lineTo(x - 2.6, y + 0.4);
-  ctx.closePath();
-  ctx.fill();
-  // Rockwool cube.
-  ctx.fillStyle = '#c9b48a';
-  ctx.fillRect(x - 1.8, y - 2.6, 3.6, 1.4);
-}
-
 export function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, lay: PlantLayout, px: number, time: number): void {
   const kind = p.spec.kind;
   // Stems: green when young, woody brown-green when thick (chillies lignify).
