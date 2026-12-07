@@ -101,46 +101,6 @@ export class Contraption {
   draw(ctx: CanvasRenderingContext2D, time: number): void {
     const a = this.active;
     const t = a ? a.t : 99;
-    // Pegboard.
-    ctx.fillStyle = '#c7a878';
-    ctx.fillRect(256, 84, 82, 96);
-    ctx.fillStyle = 'rgba(70,50,30,0.35)';
-    for (let x = 259; x < 338; x += 4) for (let y = 87; y < 178; y += 4) ctx.fillRect(x, y, 0.7, 0.7);
-    // Shelf, funnel and drip tube.
-    ctx.fillStyle = '#8a6a44';
-    ctx.fillRect(274, SHELF_Y, 50, 1.6);
-    ctx.fillStyle = '#9aa29e';
-    ctx.beginPath();
-    ctx.moveTo(POUR_X - 4, 163);
-    ctx.lineTo(POUR_X + 4, 163);
-    ctx.lineTo(POUR_X + 0.8, 170);
-    ctx.lineTo(POUR_X - 0.8, 170);
-    ctx.fill();
-    ctx.fillRect(POUR_X - 0.5, 170, 1, 18);
-    // Gantry rail.
-    ctx.fillStyle = '#5b6360';
-    ctx.fillRect(262, RAIL_Y - 1.2, 76, 1.4);
-    // Ramps and hopper.
-    ctx.strokeStyle = '#6d4c2e';
-    ctx.lineWidth = 1.1;
-    ctx.lineCap = 'round';
-    for (const r of [RAMP1, RAMP2]) {
-      ctx.beginPath();
-      ctx.moveTo(r[0], r[1]);
-      ctx.lineTo(r[2], r[3]);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#8c8f8c';
-    ctx.beginPath();
-    ctx.moveTo(HOPPER[0] - 3, HOPPER[1] - 4);
-    ctx.lineTo(HOPPER[0] + 3, HOPPER[1] - 4);
-    ctx.lineTo(HOPPER[0] + 1, HOPPER[1]);
-    ctx.lineTo(HOPPER[0] - 1, HOPPER[1]);
-    ctx.fill();
-    // Marble jar.
-    ctx.strokeStyle = 'rgba(80,90,90,0.8)';
-    ctx.lineWidth = 0.4;
-    ctx.strokeRect(258, 170, 8, 8);
     ctx.fillStyle = '#4a8fd6';
     for (let i = 0; i < Math.min(this.marbles, 24); i++) {
       ctx.beginPath();
@@ -291,4 +251,48 @@ function drawBottle(ctx: CanvasRenderingContext2D, b: Bottle, x: number, neckY: 
   ctx.textBaseline = 'middle';
   ctx.fillText(b.label, 0, 11.2);
   ctx.restore();
+}
+
+/** The parts of the contraption that never move: pegboard, shelf, funnel, rail, ramps, hopper, jar. */
+export function drawPegboard(ctx: CanvasRenderingContext2D): void {
+  // Pegboard.
+  ctx.fillStyle = '#c7a878';
+  ctx.fillRect(256, 84, 82, 96);
+  ctx.fillStyle = 'rgba(70,50,30,0.35)';
+  for (let x = 259; x < 338; x += 4) for (let y = 87; y < 178; y += 4) ctx.fillRect(x, y, 0.7, 0.7);
+  // Shelf, funnel and drip tube.
+  ctx.fillStyle = '#8a6a44';
+  ctx.fillRect(274, SHELF_Y, 50, 1.6);
+  ctx.fillStyle = '#9aa29e';
+  ctx.beginPath();
+  ctx.moveTo(POUR_X - 4, 163);
+  ctx.lineTo(POUR_X + 4, 163);
+  ctx.lineTo(POUR_X + 0.8, 170);
+  ctx.lineTo(POUR_X - 0.8, 170);
+  ctx.fill();
+  ctx.fillRect(POUR_X - 0.5, 170, 1, 18);
+  // Gantry rail.
+  ctx.fillStyle = '#5b6360';
+  ctx.fillRect(262, RAIL_Y - 1.2, 76, 1.4);
+  // Ramps and hopper.
+  ctx.strokeStyle = '#6d4c2e';
+  ctx.lineWidth = 1.1;
+  ctx.lineCap = 'round';
+  for (const r of [RAMP1, RAMP2]) {
+    ctx.beginPath();
+    ctx.moveTo(r[0], r[1]);
+    ctx.lineTo(r[2], r[3]);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#8c8f8c';
+  ctx.beginPath();
+  ctx.moveTo(HOPPER[0] - 3, HOPPER[1] - 4);
+  ctx.lineTo(HOPPER[0] + 3, HOPPER[1] - 4);
+  ctx.lineTo(HOPPER[0] + 1, HOPPER[1]);
+  ctx.lineTo(HOPPER[0] - 1, HOPPER[1]);
+  ctx.fill();
+  // Marble jar.
+  ctx.strokeStyle = 'rgba(80,90,90,0.8)';
+  ctx.lineWidth = 0.4;
+  ctx.strokeRect(258, 170, 8, 8);
 }

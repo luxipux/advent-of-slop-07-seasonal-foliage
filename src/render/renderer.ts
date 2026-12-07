@@ -3,7 +3,7 @@ import {
   ledColor, layoutPlant, mixRgb, SLOTS, WINDOW, WORLD,
   type FallingLeaf, type Litter, type PlantLayout, type Season, type World,
 } from '../sim/index.ts';
-import type { Contraption } from './contraption.ts';
+import { drawPegboard, type Contraption } from './contraption.ts';
 import { css, drawLeaf } from './leaf.ts';
 import { drawNetPot, drawPlant } from './plants.ts';
 import {
@@ -22,6 +22,8 @@ export interface FrameState {
   inspect: boolean;
   hover: LeafPick | null;
   selected: LeafPick | null;
+  /** Time-lapse speed in greenhouse hours per second; fast speeds blur day and night together. */
+  speedHours: number;
 }
 
 export class Renderer {
@@ -38,6 +40,8 @@ export class Renderer {
   private prevSeason: Season = 'spring';
   private fade = 1;
   private darkness = 0.2;
+  private lit = 1;
+  private bg: HTMLCanvasElement | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -57,6 +61,25 @@ export class Renderer {
     this.scale = Math.min(this.cw / WORLD.w, this.ch / WORLD.h);
     this.ox = (this.cw - WORLD.w * this.scale) / 2;
     this.oy = Math.max(0, (this.ch - WORLD.h * this.scale) * 0.75);
+    this.bg = null;
+  }
+
+  /** The parts of the room that never change, drawn once per size. */
+  private background(): HTMLCanvasElement {
+    if (this.bg) return this.bg;
+    const bg = document.createElement('canvas');
+    bg.width = this.canvas.width;
+    bg.height = this.canvas.height;
+    const ctx = bg.getContext('2d');
+    if (ctx) {
+      const px = this.scale * this.dpr;
+      ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
+      drawRoom(ctx, -this.ox / this.scale, -this.oy / this.scale, (this.cw - this.ox) / this.scale, (this.ch - this.oy) / this.scale);
+      drawRack(ctx);
+      drawPegboard(ctx);
+    }
+    this.bg = bg;
+    return bg;
   }
 
   toWorld(clientX: number, clientY: number): [number, number] {
@@ -102,19 +125,18 @@ export class Renderer {
     this.fade = Math.min(1, this.fade + dt / 2);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.background(), 0, 0);
     ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
     const vx0 = -this.ox / this.scale;
     const vy0 = -this.oy / this.scale;
     const vx1 = (this.cw - this.ox) / this.scale;
     const vy1 = (this.ch - this.oy) / this.scale;
 
-    drawRoom(ctx, vx0, vy0, vx1, vy1);
     drawClock(ctx, world.hour);
-    drawRack(ctx);
     drawFan(ctx, time);
     drawPlumbing(ctx, c.pump, time);
     drawChannels(ctx, c.pump, time);
-    drawLedBars(ctx, c, env.lightOn);
+    drawLedBars(ctx, c, env.lightOn || fs.speedHours >= 24);
     contraption.draw(ctx, time);
     drawReservoir(ctx, world.solution, c.pump, time, contraption.duckBob);
 
@@ -139,12 +161,19 @@ export class Renderer {
 
     // Lighting: the LED colour tints the room, darkness when the lamps are off.
     const outdoor = outdoorLight(world.season, world.hour);
-    const target = env.lightOn ? (1 - c.intensity) * 0.38 : 0.74 - 0.3 * outdoor;
-    this.darkness += (target - this.darkness) * Math.min(1, dt * 10);
-    if (env.lightOn) {
+    const dayDark = (1 - c.intensity) * 0.38;
+    const nightDark = 0.64 - 0.25 * outdoor;
+    // Above a day per second the eye sees the average: no strobing between day and night.
+    const blur = Math.min(1, Math.max(0, (fs.speedHours - 6) / 18));
+    const frac = Math.min(1, c.photoperiod / 24);
+    const lit = blur * frac + (1 - blur) * (env.lightOn ? 1 : 0);
+    const target = lit * dayDark + (1 - lit) * nightDark;
+    this.darkness += (target - this.darkness) * Math.min(1, dt * 4);
+    this.lit += (lit - this.lit) * Math.min(1, dt * 4);
+    if (this.lit > 0.02) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.45), 0.35 + 0.2 * (1 - c.white));
+      ctx.fillStyle = css(mixRgb(ledColor(c.redBlue, c.white), [255, 255, 255], 0.45), (0.35 + 0.2 * (1 - c.white)) * this.lit);
       ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
       ctx.restore();
     }
@@ -153,7 +182,12 @@ export class Renderer {
     ctx.rect(vx0, vy0, vx1 - vx0, vy1 - vy0);
     ctx.rect(WINDOW.x0, WINDOW.y0, WINDOW.x1 - WINDOW.x0, WINDOW.y1 - WINDOW.y0);
     ctx.fill('evenodd');
-    if (env.lightOn) drawLedGlow(ctx, c);
+    if (this.lit > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = this.lit;
+      drawLedGlow(ctx, c);
+      ctx.restore();
+    }
     drawWindowGlass(ctx, world.season, this.prevSeason, this.fade, world.hour, time);
     ctx.save();
     ctx.globalAlpha = 1 - this.darkness * 0.8;
@@ -188,12 +222,12 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = f.alpha;
     const y = f.resting ? f.y - len * 0.06 : f.y;
-    drawLeaf(ctx, f.leaf, f.crop, f.x - Math.cos(f.rot) * len * 0.5, y - Math.sin(f.rot) * len * 0.5, f.rot, len, w, px, f.leaf.anth > 0.25);
+    drawLeaf(ctx, f.leaf, f.crop, f.x - Math.cos(f.rot) * len * 0.5, y - Math.sin(f.rot) * len * 0.5, f.rot, len, w, px, f.leaf.anth > 0.25, true);
     ctx.restore();
   }
 
   private drawLitter(l: Litter, px: number): void {
     const len = l.leaf.size * 0.9;
-    drawLeaf(this.ctx, l.leaf, l.crop, l.x - Math.cos(l.rot) * len * 0.5, l.y - Math.sin(l.rot) * len * 0.5 - 0.3, l.rot, len, 0.35, px, l.leaf.anth > 0.25);
+    drawLeaf(this.ctx, l.leaf, l.crop, l.x - Math.cos(l.rot) * len * 0.5, l.y - Math.sin(l.rot) * len * 0.5 - 0.3, l.rot, len, 0.35, px, l.leaf.anth > 0.25, true);
   }
 }

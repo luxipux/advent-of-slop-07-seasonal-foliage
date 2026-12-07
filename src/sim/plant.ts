@@ -90,6 +90,8 @@ export interface Plant {
   nextId: number;
   /** Instantaneous growth rate, 0 to about 1. */
   growth: number;
+  /** Plant age at the last pick (basil). */
+  pickedAt: number;
   dead: boolean;
   seed: number;
 }
@@ -119,7 +121,7 @@ export function createPlant(cultivarId: string, slot: number, maxHeight: number,
     segs: [{ parent: -1, bend: 0, abs: 0, len: 0.3, targetLen: rootLen, tip: true, order: 0, branchNodes: 0, height: rootLen }],
     leaves: [], fruits: [],
     status: nut4(1), water: 1, dormancy: 0, wasDormant: false, autumn: 0, salt: 0, stress: 0, bolt: 0,
-    maxHeight, nextId: 1, growth: 0, dead: false, seed: rng.int(0, 1e9),
+    maxHeight, nextId: 1, growth: 0, pickedAt: 0, dead: false, seed: rng.int(0, 1e9),
   };
   for (const side of [-1, 1]) {
     const leaf = makeLeaf(p, 0, side, 1.25, 0, spec.kind === 'lettuce' ? 0.22 : 0.2, 0.5, 1, rng);
@@ -480,7 +482,7 @@ export function leafCause(leaf: Leaf): Diagnosis {
 /** Ready to pick: lettuce with a full head, basil with plenty of leaves. */
 export function isHarvestable(p: Plant): boolean {
   if (p.spec.kind === 'lettuce') return (p.leaves.length >= 14 && p.age > 18) || p.bolt > 0.35;
-  if (p.spec.kind === 'basil') return p.leaves.filter((l) => l.size > l.targetSize * 0.7).length >= 12;
+  if (p.spec.kind === 'basil') return p.age - p.pickedAt > 6 && p.leaves.filter((l) => l.size > l.targetSize * 0.7).length >= 12;
   return p.fruits.some((f) => f.stage === 'fruit' && f.ripe >= 1);
 }
 

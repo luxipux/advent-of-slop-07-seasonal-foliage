@@ -1,0 +1,728 @@
+/* Grow-room controller: PVC white panel, chlorophyll ink, grow-light magenta, masking-tape labels. */
+:root {
+  --ink: #1d2b22;
+  --ink-soft: #4a5a4f;
+  --pvc: #eef1ec;
+  --pvc-deep: #e1e6df;
+  --line: #c8d0c6;
+  --leaf: #2f6b3a;
+  --leaf-deep: #22512b;
+  --led: #c8337f;
+  --tape: #ecdfb8;
+  --warn: #b0432c;
+  --display: 'Bahnschrift', 'DIN Alternate', 'DIN Next', 'Barlow Semi Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  --body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--ink);
+  color: var(--ink);
+  font: 15px/1.45 var(--body);
+}
+
+#app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  height: 100dvh;
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #aebbb2;
+}
+
+.view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.stage.inspecting .view {
+  cursor: crosshair;
+}
+
+/* Heads-up readout over the greenhouse. */
+.hud {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  max-width: calc(100% - 1.2rem);
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  background: rgba(20, 30, 24, 0.78);
+  color: var(--pvc);
+  font: 500 0.875rem/1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.hud-clock {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.hud-time {
+  color: #f4b9d8;
+}
+
+.hud-ripe {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.15rem 0.5rem;
+  background: var(--tape);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.toasts {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: min(360px, calc(100% - 1.2rem));
+  pointer-events: none;
+}
+
+.toast {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--leaf);
+  border-radius: 4px;
+  background: rgba(238, 241, 236, 0.96);
+  font-size: 0.875rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  transition: opacity 0.5s;
+}
+
+.toast.incident {
+  border-left-color: var(--warn);
+}
+
+.toast.trophy {
+  border-left-color: #d6a21e;
+}
+
+.toast.season {
+  border-left-color: var(--led);
+}
+
+.toast.gone {
+  opacity: 0;
+}
+
+/* The control panel. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--pvc);
+  border-left: 1px solid var(--line);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 2.4rem 0.9rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.speeds {
+  display: flex;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.speeds button {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  padding: 0.4rem 0.2rem;
+  font: 600 0.8125rem/1 var(--display);
+  white-space: nowrap;
+}
+
+.speeds button + button {
+  border-left: 1px solid var(--line);
+}
+
+button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.45rem 0.7rem;
+  background: #fff;
+  color: var(--ink);
+  font: 500 0.875rem/1.2 var(--body);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--pvc-deep);
+}
+
+button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--pvc);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--leaf-deep);
+  background: var(--leaf);
+  color: #fff;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--leaf-deep);
+}
+
+.play {
+  width: 2.4rem;
+  font-family: var(--display);
+}
+
+.sound {
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--led);
+  outline-offset: 2px;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.1rem;
+  padding: 0.5rem 0.6rem 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.tab {
+  flex: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.45rem 0.4rem 0.5rem;
+  background: none;
+  font: 600 0.875rem/1 var(--display);
+  color: var(--ink-soft);
+}
+
+.tab:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--led);
+  color: var(--ink);
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 0.9rem 2rem;
+}
+
+.sec > * + * {
+  margin-top: 0.8rem;
+}
+
+/* Section titles are written on masking tape, as in every real grow room. */
+.sec h2 {
+  display: inline-block;
+  margin: 0;
+  padding: 0.2rem 0.7rem 0.15rem;
+  background: var(--tape);
+  font: 700 1.25rem/1.2 var(--display);
+  transform: rotate(-1.2deg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.sec h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.3rem 0 0;
+  font: 700 1rem/1.2 var(--display);
+}
+
+.note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  max-width: 60ch;
+}
+
+.note.warn,
+.warn {
+  color: var(--warn);
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.5rem 0.2rem;
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+.preset-icon {
+  font-size: 1.25rem;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.switch input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--leaf);
+}
+
+.slider {
+  display: block;
+}
+
+.slider-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+.value {
+  font: 600 0.875rem var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+input[type='range'] {
+  width: 100%;
+  margin: 0.3rem 0 0;
+  accent-color: var(--leaf);
+}
+
+input[type='range'].spectrum {
+  accent-color: var(--led);
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.6rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  box-shadow: 0 0 10px currentColor, inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+/* Dials. */
+.knobs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.knob-dial {
+  position: relative;
+  width: 140px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.knob-dial svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.knob-track {
+  fill: none;
+  stroke: var(--pvc-deep);
+  stroke-width: 7;
+}
+
+.knob-zone {
+  fill: none;
+  stroke-width: 7;
+}
+
+.knob-tick {
+  stroke: var(--ink-soft);
+  stroke-width: 1.2;
+}
+
+.knob-ticklabel {
+  fill: var(--ink-soft);
+  font: 9px var(--display);
+  text-anchor: middle;
+}
+
+.knob-cap {
+  fill: #2b3a31;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.knob-pointer {
+  stroke: #f4b9d8;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.knob-value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14%;
+  text-align: center;
+  font: 700 1.1rem var(--display);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.knob-label {
+  font: 700 1rem var(--display);
+}
+
+.knob-reading {
+  font: 500 0.8125rem var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.doses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.dose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  border-left-width: 5px;
+  text-align: left;
+}
+
+.dose-name {
+  font: 700 0.9375rem var(--display);
+}
+
+.dose-product {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.dose-n { border-left-color: #8cc4e2; }
+.dose-k { border-left-color: #e0ad46; }
+.dose-mg { border-left-color: #c9cbd6; }
+.dose-fe { border-left-color: #80281e; }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lab-row {
+  display: grid;
+  grid-template-columns: 6rem 1fr 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.lab-bar {
+  height: 0.5rem;
+  border-radius: 4px;
+  background: var(--pvc-deep);
+  overflow: hidden;
+}
+
+.lab-bar span {
+  display: block;
+  height: 100%;
+  background: var(--leaf);
+}
+
+.lab-bar span.low,
+.lab-bar span.high {
+  background: var(--warn);
+}
+
+.lab-val {
+  font: 600 0.8125rem var(--display);
+}
+
+/* Leaf doctor. */
+.specimen {
+  margin: 0;
+}
+
+.portrait {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.specimen figcaption {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.leaf-facts {
+  font-weight: 500;
+}
+
+.guesses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.guesses button {
+  text-align: left;
+  font-size: 0.8125rem;
+}
+
+.result p {
+  margin: 0.4rem 0 0;
+}
+
+.result button {
+  margin: 0.6rem 0.4rem 0 0;
+}
+
+.verdict {
+  font: 700 1.05rem var(--display);
+}
+
+.verdict.right {
+  color: var(--leaf);
+}
+
+.verdict.wrong {
+  color: var(--warn);
+}
+
+.fix {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--tape);
+}
+
+.score {
+  font: 600 0.9375rem var(--display);
+}
+
+.guide summary {
+  cursor: pointer;
+  font: 700 1rem var(--display);
+}
+
+.guide dl {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.35rem 0.6rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.875rem;
+}
+
+.guide dt {
+  font-weight: 600;
+}
+
+.guide dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* Harvest. */
+.ready {
+  margin: 0;
+  font-weight: 500;
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 1rem;
+  margin: 0.9rem 0 0;
+  font-size: 0.9rem;
+}
+
+.totals dd {
+  margin: 0;
+  font: 700 0.9375rem var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.scoville-svg {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+}
+
+.sc-tube {
+  fill: #fff;
+  stroke: var(--line);
+}
+
+.sc-fill,
+.sc-bulb {
+  fill: #d8371f;
+}
+
+.sc-record {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.sc-tick {
+  stroke: var(--ink-soft);
+}
+
+.sc-label {
+  fill: var(--ink);
+  font: 11px var(--display);
+}
+
+.trophies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trophies li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.trophies li.got {
+  border-color: #d6a21e;
+  background: #fbf6e6;
+}
+
+.trophies li.locked {
+  color: var(--ink-soft);
+}
+
+.trophies strong {
+  font: 700 0.9375rem var(--display);
+  color: var(--ink);
+}
+
+/* Narrow screens: the greenhouse on top, the controls underneath. */
+@media (max-width: 820px) {
+  #app {
+    display: block;
+    height: auto;
+  }
+
+  /* The greenhouse stays in view while the controls scroll underneath it. */
+  .stage {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: min(46vh, 82vw);
+    min-height: 240px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  .panel {
+    border-left: 0;
+  }
+
+  .transport {
+    padding-top: 0.6rem;
+  }
+
+  .hud {
+    top: 2.1rem;
+    font-size: 0.75rem;
+    gap: 0.15rem 0.6rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .hud-clock {
+    font-size: 0.95rem;
+  }
+
+  .toasts {
+    font-size: 0.8rem;
+  }
+
+  .toast:nth-last-child(n + 3) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

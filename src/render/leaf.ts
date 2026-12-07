@@ -30,10 +30,10 @@ export function leafLook(leaf: Leaf, crop: CropKind): LeafLook {
   const carot = mixRgb(CAROT, CAROT_ORANGE, clamp(leaf.anth * 1.1 + (1 - leaf.chl) * 0.35));
   let fill = mixRgb(carot, green, c);
   // Veins hold their green longest, except in nitrogen hunger where the whole leaf pales evenly.
-  let vein = mixRgb(fill, mixRgb(green, MATURE, 0.4), 0.55 * (1 - leaf.sym.n * 0.7));
+  let vein = mixRgb(fill, [168, 212, 118], 0.32 * (1 - maturity * 0.35));
   // Magnesium: yellow between the veins of older leaves.
   fill = mixRgb(fill, CAROT, leaf.sym.mg * 0.78);
-  vein = mixRgb(vein, MATURE, leaf.sym.mg * 0.55);
+  vein = mixRgb(vein, [52, 120, 50], clamp(leaf.sym.mg * 1.2));
   // Iron: young leaves pale cream with a fine green net of veins.
   fill = mixRgb(fill, PALE, leaf.sym.fe * 0.85);
   vein = mixRgb(vein, [84, 146, 64], leaf.sym.fe * 0.7);
@@ -58,8 +58,8 @@ function outline(shape: Shape, variant: number): Float32Array {
   const v = variant / 7;
   const half = (t: number): number => {
     switch (shape) {
-      case 'pepper': return 0.36 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.85);
-      case 'basil': return 0.5 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.6)), 0.75);
+      case 'pepper': return 0.33 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.78)), 1.25);
+      case 'basil': return 0.46 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.68)), 0.95);
       case 'lettuce': return 0.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.42)), 0.6) * (1 + 0.05 * Math.sin(t * 9 + v * 6));
       case 'frilly': return 0.62 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.42)), 0.6) * (1 + 0.16 * Math.sin(t * 31 + v * 4) * smoothstep(0.1, 0.4, t));
       case 'leaflet': return 0.38 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (1 + 0.06 * Math.sin(t * 22));
@@ -98,19 +98,27 @@ const hash = (a: number, b: number): number => {
 };
 
 function blade(
-  ctx: CanvasRenderingContext2D, shape: Shape, leaf: Leaf, look: LeafLook, len: number, wid: number, px: number, veins: number,
+  ctx: CanvasRenderingContext2D, shape: Shape, leaf: Leaf, look: LeafLook, len: number, wid: number, px: number, veins: number, simple = false,
 ): void {
   const pts = outline(shape, Math.floor(leaf.shape * 8));
-  const stalk = shape === 'pepper' ? 0.14 : shape === 'basil' ? 0.12 : 0.04;
+  const stalk = shape === 'pepper' ? 0.14 : shape === 'basil' ? 0.12 : shape === 'leaflet' ? 0.05 : 0.04;
+  // Petiole.
+  ctx.strokeStyle = css(look.vein);
+  ctx.lineWidth = Math.max(0.5 / px, len * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(stalk * len + 0.01, 0);
+  ctx.stroke();
   bladePath(ctx, pts, len, wid);
   ctx.fillStyle = css(look.fill);
   ctx.fill();
   const detail = len * px;
-  const symptoms = leaf.sym.k > 0.06 || leaf.salt > 0.06 || leaf.chill > 0.06 || leaf.dead > 0.2;
-  if (symptoms || veins > 0 || shape === 'frilly') {
+  const symptoms = !simple && (leaf.sym.k > 0.06 || leaf.salt > 0.06 || leaf.chill > 0.06 || leaf.dead > 0.2);
+  if (detail < 22 || simple) veins = 0;
+  if (symptoms || veins > 0 || (shape === 'frilly' && !simple)) {
     ctx.save();
     ctx.clip();
-    if (detail > 9 && veins > 0) {
+    if (veins > 0) {
       // Veins: midrib plus a few pairs of laterals running forward.
       ctx.strokeStyle = css(look.vein);
       ctx.lineCap = 'round';
@@ -181,7 +189,7 @@ function blade(
     }
     ctx.restore();
   }
-  if (detail > 14) {
+  if (detail > 26 && !simple) {
     // A darker rim keeps overlapping leaves apart.
     bladePath(ctx, pts, len, wid);
     ctx.strokeStyle = css(mixRgb(look.fill, [10, 30, 10], 0.35), 0.6);
@@ -205,6 +213,7 @@ function blade(
  */
 export function drawLeaf(
   ctx: CanvasRenderingContext2D, leaf: Leaf, crop: CropKind, x: number, y: number, ang: number, len: number, w: number, px: number, frilly: boolean,
+  simple = false,
 ): void {
   if (len * px < 0.8) return;
   const look = leafLook(leaf, crop);
@@ -229,16 +238,16 @@ export function drawLeaf(
         ctx.translate(len * at, 0);
         ctx.rotate(side * (0.95 - i * 0.12));
         const l = len * (0.3 + i * 0.03);
-        blade(ctx, 'leaflet', leaf, look, l, l * w, px, px * l > 14 ? 2 : 0);
+        blade(ctx, 'leaflet', leaf, look, l, l * w, px, px * l > 14 ? 2 : 0, simple);
         ctx.restore();
       }
     }
     ctx.translate(len * 0.75, 0);
-    blade(ctx, 'leaflet', leaf, look, len * 0.36, len * 0.36 * w, px, px * len > 30 ? 3 : 0);
+    blade(ctx, 'leaflet', leaf, look, len * 0.36, len * 0.36 * w, px, px * len > 30 ? 3 : 0, simple);
   } else {
     const shape: Shape = crop === 'pepper' ? 'pepper' : crop === 'basil' ? 'basil' : frilly ? 'frilly' : 'lettuce';
     const veins = shape === 'lettuce' || shape === 'frilly' ? 3 : 4;
-    blade(ctx, shape, leaf, look, len, len * w, px, veins);
+    blade(ctx, shape, leaf, look, len, len * w, px, veins, simple);
   }
   ctx.restore();
 }

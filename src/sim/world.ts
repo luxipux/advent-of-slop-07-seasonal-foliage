@@ -389,6 +389,7 @@ export class World {
           break;
         case 'basil': {
           r.basil++;
+          p.pickedAt = p.age;
           // Pick the tops: the youngest grown leaves and any flower spikes go; side shoots follow.
           const grown = p.leaves.filter((l) => l.size > l.targetSize * 0.6);
           const take = new Set(grown.slice(-6).map((l) => l.id));
