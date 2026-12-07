@@ -688,7 +688,7 @@ input[type='range'].spectrum {
     position: sticky;
     top: 0;
     z-index: 3;
-    height: min(54vh, 112vw);
+    height: min(54vh, 100vw);
     min-height: 280px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   }
@@ -698,7 +698,7 @@ input[type='range'].spectrum {
   }
 
   .sec {
-    scroll-margin-top: calc(max(280px, min(54vh, 112vw)) + 0.5rem);
+    scroll-margin-top: calc(max(280px, min(54vh, 100vw)) + 0.5rem);
   }
 
   .transport {

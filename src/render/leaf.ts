@@ -25,7 +25,8 @@ export function leafLook(leaf: Leaf, crop: CropKind): LeafLook {
   const maturity = smoothstep(0.5, 9, leaf.age);
   let green = mixRgb(YOUNG, MATURE, maturity);
   if (crop === 'lettuce') green = mixRgb(green, [118, 178, 66], 0.55);
-  else if (crop === 'basil') green = mixRgb(green, [62, 142, 52], 0.5);
+  else if (crop === 'basil') green = mixRgb(green, [74, 160, 58], 0.6);
+  else if (crop === 'pepper') green = mixRgb(green, [34, 92, 40], 0.25 * maturity);
   else if (crop === 'tomato') green = mixRgb(green, [56, 112, 52], 0.3);
   const c = Math.pow(clamp(leaf.chl * (1 - 0.82 * leaf.sym.n)), 1.3);
   const carot = mixRgb(CAROT, CAROT_ORANGE, clamp(leaf.anth * 1.1 + (1 - leaf.chl) * 0.35));
@@ -43,6 +44,10 @@ export function leafLook(leaf: Leaf, crop: CropKind): LeafLook {
   fill = mixRgb(fill, ANTH, leaf.anth * (crop === 'lettuce' ? 0.45 : 0.6));
   fill = mixRgb(fill, DEAD, leaf.dead);
   vein = mixRgb(vein, mixRgb(DEAD, [60, 40, 20], 0.4), leaf.dead);
+  // No two leaves are quite the same shade.
+  const tone = 0.93 + 0.14 * hash(leaf.id, 3.1);
+  const warm = hash(leaf.id, 7.7) * 0.1;
+  fill = mixRgb([fill[0] * tone, fill[1] * tone, fill[2] * tone], [150, 170, 60], warm);
   const edge = crop === 'lettuce' && leaf.anth > 0.25 ? mixRgb(ANTH, [90, 10, 40], 0.3) : mixRgb(fill, [20, 40, 20], 0.35);
   return { fill, vein, edge };
 }
@@ -56,16 +61,20 @@ function outline(shape: Shape, variant: number): Float32Array {
   const key = `${shape}${variant}`;
   const hit = shapeCache.get(key);
   if (hit) return hit;
-  const n = shape === 'frilly' ? 44 : 18;
+  const n = shape === 'frilly' ? 44 : shape === 'leaflet' ? 36 : shape === 'lettuce' ? 30 : 18;
   const pts: number[] = [];
   const v = variant / 7;
   const half = (t: number): number => {
     switch (shape) {
       case 'pepper': return 0.33 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.78)), 1.25);
-      case 'basil': return 0.46 * (0.9 + 0.2 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.68)), 0.95);
-      case 'lettuce': return 0.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.42)), 0.6) * (1 + 0.05 * Math.sin(t * 9 + v * 6));
+      case 'basil': return 0.52 * (0.92 + 0.16 * v) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.75);
+      case 'lettuce': return 0.62 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.42)), 0.6) * (1 + 0.09 * Math.sin(t * 17 + v * 6) * smoothstep(0.15, 0.5, t));
       case 'frilly': return 0.62 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.42)), 0.6) * (1 + 0.16 * Math.sin(t * 31 + v * 4) * smoothstep(0.1, 0.4, t));
-      case 'leaflet': return 0.38 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (1 + 0.06 * Math.sin(t * 22));
+      case 'leaflet': {
+        // Serrated: a saw-tooth edge.
+        const saw = (t * 9) % 1;
+        return 0.36 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (1 + 0.16 * saw * smoothstep(0.1, 0.3, t) * (1 - smoothstep(0.85, 1, t)));
+      }
       case 'cot': return 0.3 * Math.pow(Math.sin(Math.PI * t), 0.7);
     }
   };
@@ -117,6 +126,15 @@ function blade(
   ctx.fill();
   const detail = len * px;
   const symptoms = !simple && (leaf.sym.k > 0.06 || leaf.salt > 0.06 || leaf.chill > 0.06 || leaf.dead > 0.2);
+  if (!simple && detail >= 9 && detail < 22 && shape !== 'cot') {
+    // Small leaves still show a midrib.
+    ctx.strokeStyle = css(look.vein);
+    ctx.lineWidth = Math.max(0.45 / px, len * 0.03);
+    ctx.beginPath();
+    ctx.moveTo(stalk * len, 0);
+    ctx.lineTo(len * 0.9, 0);
+    ctx.stroke();
+  }
   if (detail < 22 || simple) veins = 0;
   if (symptoms || veins > 0 || (shape === 'frilly' && !simple)) {
     ctx.save();
@@ -199,14 +217,22 @@ function blade(
     ctx.lineWidth = 0.7 / px;
     ctx.stroke();
   }
-  if (shape === 'basil' && detail > 8) {
-    // Basil is glossy.
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = wid * 0.12;
+  if ((shape === 'basil' || shape === 'pepper') && detail > 8 && !simple) {
+    // Glossy chilli and basil leaves catch the light along one side; basil is cupped, so the far edge darkens.
+    ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+    ctx.lineWidth = wid * (shape === 'basil' ? 0.12 : 0.08);
     ctx.beginPath();
-    ctx.moveTo(len * 0.3, -wid * 0.18);
-    ctx.quadraticCurveTo(len * 0.6, -wid * 0.3, len * 0.85, -wid * 0.1);
+    ctx.moveTo(len * 0.3, -wid * 0.16);
+    ctx.quadraticCurveTo(len * 0.6, -wid * 0.28, len * 0.86, -wid * 0.08);
     ctx.stroke();
+    if (shape === 'basil') {
+      ctx.strokeStyle = css(mixRgb(look.fill, [10, 40, 10], 0.35), 0.5);
+      ctx.lineWidth = wid * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(len * 0.25, wid * 0.36);
+      ctx.quadraticCurveTo(len * 0.6, wid * 0.5, len * 0.9, wid * 0.12);
+      ctx.stroke();
+    }
   }
 }
 

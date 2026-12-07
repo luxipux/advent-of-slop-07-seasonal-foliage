@@ -1,8 +1,9 @@
 // Draws a World onto a canvas. Reads the simulation, never changes it.
 import {
-  clamp, layoutPlant, ledColor, mixRgb, SLOTS, TOWERS, WORLD,
-  type FallingLeaf, type Litter, type PlantLayout, type Season, type World,
+  clamp, ledColor, mixRgb, SLOTS, TOWERS, WORLD,
+  type FallingLeaf, type Litter, type Season, type World,
 } from '../sim/index.ts';
+import { bushLayout, type BushLayout } from './bush.ts';
 import type { DosingStation } from './dosing.ts';
 import { css, drawLeaf } from './leaf.ts';
 import { drawPlant } from './plants.ts';
@@ -26,7 +27,7 @@ export interface FrameState {
   speedHours: number;
 }
 
-/** Leaves are drawn a little larger than the simulation's centimetres, so the plants read well. */
+/** Fallen leaves are drawn at the same scale as the leaves on the plants (see bush.ts). */
 const LEAF_SCALE = 1.3;
 
 /**
@@ -36,9 +37,9 @@ const LEAF_SCALE = 1.3;
  */
 const FRAMING = {
   wide: { keep: { x0: 0, x1: 300 }, prefer: { x0: 0, x1: 300 } },
-  narrow: { keep: { x0: 44, x1: 252 }, prefer: { x0: 40, x1: 298 } },
+  narrow: { keep: { x0: 44, x1: 289 }, prefer: { x0: 40, x1: 292 } },
 } as const;
-const DOSING_X1 = 299;
+const DOSING_X1 = 290;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -49,7 +50,7 @@ export class Renderer {
   private oy = 0;
   private cw = 1;
   private ch = 1;
-  private layouts: (PlantLayout | null)[] = [];
+  private layouts: (BushLayout | null)[] = [];
   private season: Season | null = null;
   private prevSeason: Season = 'spring';
   private fade = 1;
@@ -204,7 +205,7 @@ export class Renderer {
     drawFan(ctx, time);
     drawLedBars(ctx, c, env.lightOn || fs.speedHours >= 24);
     drawPlumbing(ctx, c.pump, time);
-    drawTowers(ctx, c.pump, time);
+    drawTowers(ctx, c.pump, time, world.season);
     drawReservoir(ctx, world.solution, c.pump, time, dosing.duckBob);
     dosing.draw(ctx, time, world.solution, c.ecTarget, c.phTarget);
 
@@ -217,10 +218,14 @@ export class Renderer {
         this.layouts[i] = null;
         return;
       }
-      const sway = 0.05 * Math.sin(time * 1.6 + i * 1.3) + 0.025 * Math.sin(time * 3.3 + i);
+      // The circulation fan comes in gusts; plants nearer to it move more.
+      const gust = 0.6 + 0.4 * Math.sin(time * 0.37 + 1.1);
+      const near = 1 - Math.min(1, Math.abs(slot.x - 271) / 300) * 0.5;
+      const sway = (0.07 * Math.sin(time * 1.6 + i * 1.3) + 0.03 * Math.sin(time * 3.3 + i)) * gust * near;
       const bx = slot.x + slot.side * 2.2;
       const by = slot.tower >= 0 ? slot.y - 1.6 : slot.y - 2;
-      const lay = layoutPlant(p, bx, by, sway, slot.lean, LEAF_SCALE, p.spec.kind === 'pepper' ? 1.6 : 1.25);
+      // Out of a tower port the plant leaves the cup almost sideways, then arches up.
+      const lay = bushLayout(p, bx, by, slot.side * 1.05, sway, time);
       this.layouts[i] = lay;
       drawPlant(ctx, p, lay, px, time);
     };

@@ -25,7 +25,7 @@ interface Pump {
 
 const RUN = 2.6;
 const SHELF_Y = 100;
-const BOARD = { x0: 249, x1: 297, y0: 104, y1: 156 } as const;
+const BOARD = { x0: 249, x1: 287, y0: 104, y1: 156 } as const;
 const TIP_Y = RESERVOIR.y0 + 4;
 
 const DEFS: [PumpId, string, RGB][] = [
@@ -40,9 +40,9 @@ const DEFS: [PumpId, string, RGB][] = [
 export class DosingStation {
   readonly pumps: Pump[] = DEFS.map(([id, label, liquid], i) => ({
     id, label, liquid,
-    x: 259 + (i % 3) * 14,
+    x: 256 + (i % 3) * 12.5,
     y: 128 + Math.floor(i / 3) * 16,
-    bottleX: 253 + i * 8,
+    bottleX: 251.5 + i * 6.2,
     angle: i,
     running: 0,
     queue: 0,
@@ -96,20 +96,20 @@ export class DosingStation {
   /** Things that glow by themselves, drawn after the room lighting: the controller screen and running pumps' lights. */
   drawLights(ctx: CanvasRenderingContext2D, sol: Solution, ecTarget: number, phTarget: number): void {
     ctx.fillStyle = '#0c1a12';
-    ctx.fillRect(253.2, 108.2, 39.6, 9.6);
+    ctx.fillRect(251.2, 108.2, 34.6, 9.6);
     ctx.fillStyle = '#7dffa8';
     ctx.font = 'bold 3.2px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(`EC ${sol.ec.toFixed(2)}  pH ${sol.ph.toFixed(2)}`, 254.4, 112.2);
+    ctx.fillText(`EC ${sol.ec.toFixed(2)} pH ${sol.ph.toFixed(2)}`, 252.2, 112.2);
     ctx.fillStyle = '#4fd68a';
     ctx.font = 'bold 2.6px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(this.status(sol, ecTarget, phTarget), 254.4, 116.4);
+    ctx.fillText(this.status(sol, ecTarget, phTarget), 252.2, 116.4);
     for (const p of this.pumps) {
       if (p.running <= 0) continue;
       ctx.fillStyle = '#5dff8a';
       ctx.beginPath();
-      ctx.arc(p.x + 4.4, p.y + 5.9, 0.6, 0, Math.PI * 2);
+      ctx.arc(p.x + 3.9, p.y + 5.4, 0.55, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -142,7 +142,7 @@ export class DosingStation {
     }
     // Controller display (its screen is drawn by drawLights, after the room lighting).
     ctx.fillStyle = '#1c2224';
-    roundRect(ctx, 252, 107, 42, 12, 1);
+    roundRect(ctx, 250, 107, 37, 12, 1);
     ctx.fill();
 
     // Tubes: bottle to pump inlet, pump outlet down through the lid into the tank.
@@ -152,10 +152,10 @@ export class DosingStation {
       ctx.lineWidth = 0.45;
       ctx.beginPath();
       ctx.moveTo(p.bottleX, SHELF_Y - 12.5);
-      ctx.bezierCurveTo(p.bottleX + 3, SHELF_Y - 17, p.x - 9, p.y - 9, p.x - 4.2, p.y);
+      ctx.bezierCurveTo(p.bottleX + 3, SHELF_Y - 17, p.x - 8, p.y - 9, p.x - 3.7, p.y);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(p.x + 4.2, p.y);
+      ctx.moveTo(p.x + 3.7, p.y);
       ctx.bezierCurveTo(p.x + 7, p.y + 12, p.tipX + 2, RESERVOIR.y0 - 14, p.tipX, RESERVOIR.y0 - 1);
       ctx.lineTo(p.tipX, TIP_Y);
       ctx.stroke();
@@ -186,10 +186,10 @@ export class DosingStation {
     // EC and pH probes hang in the tank on their cables.
     ctx.strokeStyle = '#1e2322';
     ctx.lineWidth = 0.5;
-    for (const [px, i] of [[286, 0], [291, 1]] as const) {
+    for (const [px, i] of [[279, 0], [283.5, 1]] as const) {
       ctx.beginPath();
-      ctx.moveTo(292, 115 + i);
-      ctx.bezierCurveTo(299, 130, px + 4, 160, px, RESERVOIR.y0 - 4);
+      ctx.moveTo(286, 114 + i);
+      ctx.bezierCurveTo(291, 128, px + 4, 162, px, RESERVOIR.y0 - 4);
       ctx.stroke();
       ctx.fillStyle = i === 0 ? '#2e5c9a' : '#2d2d2d';
       ctx.fillRect(px - 0.9, RESERVOIR.y0 - 4, 1.8, 6);
@@ -215,15 +215,15 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 
 function bottle(ctx: CanvasRenderingContext2D, x: number, base: number, liquid: RGB, label: string): void {
   ctx.fillStyle = 'rgba(240,244,244,0.85)';
-  roundRect(ctx, x - 2.8, base - 11, 5.6, 11, 0.8);
+  roundRect(ctx, x - 2.5, base - 11, 5, 11, 0.8);
   ctx.fill();
   ctx.fillStyle = css(liquid, 0.92);
-  ctx.fillRect(x - 2.4, base - 7.5, 4.8, 7.1);
+  ctx.fillRect(x - 2.1, base - 7.5, 4.2, 7.1);
   ctx.fillStyle = '#2d3432';
   ctx.fillRect(x - 1.3, base - 12.6, 2.6, 1.8);
   // Masking-tape label in marker.
   ctx.fillStyle = '#efe2bd';
-  ctx.fillRect(x - 2.6, base - 6, 5.2, 2.6);
+  ctx.fillRect(x - 2.3, base - 6, 4.6, 2.6);
   ctx.fillStyle = '#1f2a8a';
   ctx.font = 'bold 2px sans-serif';
   ctx.textAlign = 'center';
@@ -235,17 +235,17 @@ function pump(ctx: CanvasRenderingContext2D, p: Pump): void {
   const { x, y } = p;
   // Body.
   ctx.fillStyle = '#e4e7e2';
-  roundRect(ctx, x - 6, y - 6, 12, 13.5, 1.2);
+  roundRect(ctx, x - 5.2, y - 5.2, 10.4, 12, 1.1);
   ctx.fill();
   // Clear head with the tube loop and three rollers.
   ctx.fillStyle = 'rgba(200,220,225,0.55)';
   ctx.beginPath();
-  ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+  ctx.arc(x, y, 3.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = css(p.liquid, 0.75);
   ctx.lineWidth = 0.7;
   ctx.beginPath();
-  ctx.arc(x, y, 3.3, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.arc(x, y, 2.9, Math.PI * 0.95, Math.PI * 2.05);
   ctx.stroke();
   ctx.fillStyle = '#9aa29e';
   ctx.beginPath();
@@ -257,26 +257,26 @@ function pump(ctx: CanvasRenderingContext2D, p: Pump): void {
     ctx.lineWidth = 0.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6);
+    ctx.lineTo(x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2);
     ctx.stroke();
     ctx.fillStyle = '#f4f6f4';
     ctx.beginPath();
-    ctx.arc(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6, 0.9, 0, Math.PI * 2);
+    ctx.arc(x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.strokeStyle = 'rgba(60,70,70,0.6)';
   ctx.lineWidth = 0.3;
   ctx.beginPath();
-  ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+  ctx.arc(x, y, 3.8, 0, Math.PI * 2);
   ctx.stroke();
   // Label and status light.
   ctx.fillStyle = '#2b3330';
   ctx.font = 'bold 2.1px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(p.label, x - 1, y + 5.9);
+  ctx.fillText(p.label, x - 1, y + 5.4);
   ctx.fillStyle = p.running > 0 ? '#5dff8a' : '#38513f';
   ctx.beginPath();
-  ctx.arc(x + 4.4, y + 5.9, 0.6, 0, Math.PI * 2);
+  ctx.arc(x + 3.9, y + 5.4, 0.55, 0, Math.PI * 2);
   ctx.fill();
 }

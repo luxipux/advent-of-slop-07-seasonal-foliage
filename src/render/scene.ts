@@ -547,7 +547,7 @@ export function drawPlumbing(ctx: CanvasRenderingContext2D, pump: boolean, time:
 }
 
 /** The three towers: round PVC columns with planting ports all round and water trickling down inside. */
-export function drawTowers(ctx: CanvasRenderingContext2D, pump: boolean, time: number): void {
+export function drawTowers(ctx: CanvasRenderingContext2D, pump: boolean, time: number, season: Season): void {
   for (let ti = 0; ti < TOWERS.length; ti++) {
     const t = TOWERS[ti];
     if (!t) continue;
@@ -579,7 +579,10 @@ export function drawTowers(ctx: CanvasRenderingContext2D, pump: boolean, time: n
     const used = new Set(SLOTS.filter((s) => s.tower === ti).map((s) => `${s.side}:${s.y}`));
     for (let y = top + 12, k = 0; y < bottom - 8; y += 12, k++) {
       const side = k % 2 === 0 ? -1 : 1;
-      if (!used.has(`${side}:${y}`) && !SLOTS.some((s) => s.tower === ti && s.side === side && Math.abs(s.y - y) < 9)) port(ctx, x, y, side, r, false);
+      if (!used.has(`${side}:${y}`) && !SLOTS.some((s) => s.tower === ti && s.side === side && Math.abs(s.y - y) < 9)) {
+        port(ctx, x, y, side, r, false);
+        herb(ctx, x + side * (r + 2.6), y - 1.4, side, y > 100 ? 'trailing' : 'mound', season, time, ti * 31 + y);
+      }
       if (k % 2 === 1) {
         const fx = x + (k % 4 === 1 ? -2.2 : -1.2);
         ctx.fillStyle = '#d2d7cf';
@@ -595,6 +598,67 @@ export function drawTowers(ctx: CanvasRenderingContext2D, pump: boolean, time: n
     for (const s of SLOTS) if (s.tower === ti) port(ctx, x, s.y, s.side, r, true);
     ctx.fillStyle = '#5d6a66';
     ctx.fillRect(x - r - 1.5, bottom - 2, r * 2 + 3, 2);
+  }
+}
+
+const HERB_GREEN: Record<Season, RGB> = { spring: [136, 192, 88], summer: [72, 136, 58], autumn: [128, 124, 58], winter: [66, 98, 70] };
+
+/**
+ * Decorative herbs in the spare tower ports (thyme trailing from the lower ones, a little marjoram mound
+ * higher up). Scenery only: not part of the simulation, but they follow the season.
+ */
+function herb(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, kind: 'trailing' | 'mound', season: Season, time: number, seed: number): void {
+  const rnd = (k: number): number => {
+    const s = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const base = HERB_GREEN[season];
+  const sparse = season === 'winter' ? 2 : 1;
+  const stems = kind === 'trailing' ? 5 : 6;
+  ctx.lineCap = 'round';
+  for (let s = 0; s < stems; s++) {
+    const len = (kind === 'trailing' ? 9.5 : 5) * (0.7 + 0.6 * rnd(s));
+    const a0 = kind === 'trailing' ? side * (0.3 + 0.35 * s) : side * (-0.4 + 0.45 * s) - side * 0.2;
+    const bendDown = kind === 'trailing' ? 1.4 + 0.6 * rnd(s + 9) : 0.2;
+    const sway = Math.sin(time * 1.9 + seed + s) * 0.08;
+    let px = x;
+    let py = y;
+    let a = -Math.PI / 2 + a0 + sway;
+    const steps = 6;
+    ctx.strokeStyle = css(mixRgb(base, [80, 70, 40], 0.35));
+    ctx.lineWidth = 0.22;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    const pts: [number, number, number][] = [];
+    for (let k = 0; k < steps; k++) {
+      // Trailing stems arc outwards and then hang down under their own weight.
+      a += side * (bendDown / steps);
+      px += Math.cos(a) * (len / steps);
+      py += Math.sin(a) * (len / steps);
+      ctx.lineTo(px, py);
+      pts.push([px, py, a]);
+    }
+    ctx.stroke();
+    for (let k = 0; k < pts.length; k += sparse) {
+      const [lx, ly, la] = pts[k] ?? [x, y, 0];
+      const tone = 0.88 + 0.24 * rnd(s * 10 + k);
+      const autumnTint = season === 'autumn' && rnd(k + s * 3) > 0.6;
+      const c: RGB = autumnTint ? [176, 104, 48] : [base[0] * tone, base[1] * tone, base[2] * tone];
+      ctx.fillStyle = css(c);
+      const sz = kind === 'trailing' ? 0.65 : 0.95;
+      for (const off of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(lx + Math.cos(la + off * 1.2) * sz, ly + Math.sin(la + off * 1.2) * sz, sz, sz * 0.6, la + off * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // A few tiny pink thyme flowers in summer.
+    if (season === 'summer' && kind === 'trailing' && rnd(s + 40) > 0.5) {
+      ctx.fillStyle = '#e4b6d8';
+      ctx.beginPath();
+      ctx.arc(px, py, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
