@@ -47,8 +47,18 @@ panel.setSpeed(reduced ? 0 : 1);
 app.append(stage, panel.el);
 
 const renderer = new Renderer(canvas);
-const resize = (): void => renderer.resize();
+// The HUD floats over the top of the canvas; the camera keeps the plants below it.
+const measureHud = (): void => {
+  const s = stage.getBoundingClientRect();
+  const hb = hud.getBoundingClientRect();
+  renderer.setInsetTop(Math.max(0, hb.bottom - s.top + 4));
+};
+const resize = (): void => {
+  renderer.resize();
+  measureHud();
+};
 new ResizeObserver(resize).observe(stage);
+new ResizeObserver(measureHud).observe(hud);
 resize();
 
 canvas.addEventListener('pointermove', (e) => {
@@ -59,11 +69,18 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerleave', () => {
   hover = null;
 });
+let lastPointer = 'mouse';
+canvas.addEventListener('pointerdown', (e) => {
+  lastPointer = e.pointerType;
+});
 canvas.addEventListener('click', (e) => {
-  const pick = renderer.pickLeaf(world, e.clientX, e.clientY);
+  const pick = renderer.pickLeaf(world, e.clientX, e.clientY, lastPointer !== 'mouse');
   if (!pick) return;
-  if (panel.tab !== 'doctor') panel.setTab('doctor');
+  const switched = panel.tab !== 'doctor';
+  if (switched) panel.setTab('doctor');
   panel.selectLeaf(pick);
+  // In the stacked layout the doctor sits under the greenhouse: bring it into view.
+  if (window.matchMedia('(max-width: 760px), (max-aspect-ratio: 6/5)').matches) document.getElementById('sec-doctor')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
 });
 
 window.addEventListener('keydown', (e) => {

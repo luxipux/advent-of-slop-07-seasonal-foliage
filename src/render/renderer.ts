@@ -1,6 +1,6 @@
 // Draws a World onto a canvas. Reads the simulation, never changes it.
 import {
-  clamp, layoutPlant, ledColor, mixRgb, SLOTS, WORLD,
+  clamp, layoutPlant, ledColor, mixRgb, SLOTS, TOWERS, WORLD,
   type FallingLeaf, type Litter, type PlantLayout, type Season, type World,
 } from '../sim/index.ts';
 import type { DosingStation } from './dosing.ts';
@@ -28,8 +28,17 @@ export interface FrameState {
 
 /** Leaves are drawn a little larger than the simulation's centimetres, so the plants read well. */
 const LEAF_SCALE = 1.3;
-/** On narrow screens the view may crop to this span (the bench on the left is the first to go). */
-const NARROW = { x0: 40, x1: 300 } as const;
+
+/**
+ * Camera framing, in world x. `keep` must always be in view; `prefer` is shown when there is room.
+ * Wide screens keep the whole glasshouse; narrow and portrait ones keep the towers and channel and
+ * crop the bench and the dosing station first.
+ */
+const FRAMING = {
+  wide: { keep: { x0: 0, x1: 300 }, prefer: { x0: 0, x1: 300 } },
+  narrow: { keep: { x0: 44, x1: 252 }, prefer: { x0: 40, x1: 298 } },
+} as const;
+const DOSING_X1 = 299;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -47,6 +56,11 @@ export class Renderer {
   private darkness = 0.2;
   private lit = 1;
   private static: HTMLCanvasElement | null = null;
+  /** CSS pixels at the top of the canvas covered by the HUD. */
+  private insetTop = 0;
+  private camScale = 0;
+  private camCx = 150;
+  private snap = true;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -62,15 +76,52 @@ export class Renderer {
     this.ch = Math.max(1, r.height);
     this.canvas.width = Math.round(this.cw * this.dpr);
     this.canvas.height = Math.round(this.ch * this.dpr);
-    // Fill the width with the greenhouse; narrow screens crop the bench rather than shrink the plants.
-    const narrow = this.cw < 640;
-    const span = narrow ? NARROW.x1 - NARROW.x0 : WORLD.w;
-    const centre = narrow ? (NARROW.x0 + NARROW.x1) / 2 : WORLD.w / 2;
-    this.scale = Math.min(this.cw / span, this.ch / WORLD.h);
-    this.ox = this.cw / 2 - centre * this.scale;
-    // The floor sits at the bottom; extra height goes to the glass roof.
-    this.oy = this.ch - WORLD.h * this.scale;
+    this.snap = true;
     this.static = null;
+  }
+
+  setInsetTop(px: number): void {
+    if (Math.abs(px - this.insetTop) < 1) return;
+    this.insetTop = px;
+    this.snap = true;
+  }
+
+  /**
+   * Fits the camera to the scene's bounding box: from the top of the tallest plant (or the towers) down
+   * to the floor, across the framing span. Eases towards the target so growing plants do not jolt it.
+   */
+  private updateCamera(dt: number, focusDosing: boolean): void {
+    const narrow = this.cw < 760 || this.cw / this.ch < 1.15;
+    const { keep, prefer } = narrow ? FRAMING.narrow : FRAMING.wide;
+    let top = TOWERS[0]?.top ?? 22;
+    for (const lay of this.layouts) {
+      if (!lay) continue;
+      for (const s of lay.segs) top = Math.min(top, s.y1);
+      for (const l of lay.leaves) top = Math.min(top, l.cy - l.len * 0.5);
+    }
+    top = Math.max(-20, top - 3);
+    const bottom = WORLD.floor + 5;
+    const availH = Math.max(40, this.ch - this.insetTop);
+    const s = Math.min(availH / (bottom - top), this.cw / (keep.x1 - keep.x0));
+    const vw = this.cw / s;
+    let cx = Math.min(keep.x0 + vw / 2, Math.max(keep.x1 - vw / 2, (prefer.x0 + prefer.x1) / 2));
+    // When a hand dose runs and the station is out of view, pan over to watch the pumps.
+    if (focusDosing) cx = Math.max(cx, DOSING_X1 - vw / 2);
+    if (this.snap || this.camScale === 0) {
+      this.camScale = s;
+      this.camCx = cx;
+      this.snap = this.layouts.length === 0;
+      this.static = null;
+    } else if (Math.abs(s - this.camScale) / this.camScale > 0.004 || Math.abs(cx - this.camCx) > 0.3) {
+      const k = Math.min(1, dt * 3);
+      this.camScale += (s - this.camScale) * k;
+      this.camCx += (cx - this.camCx) * k;
+      this.static = null;
+    }
+    this.scale = this.camScale;
+    this.ox = this.cw / 2 - this.camCx * this.scale;
+    // The floor sits at the bottom edge; any extra height goes to the glass roof.
+    this.oy = this.ch - bottom * this.scale;
   }
 
   private view(): [number, number, number, number] {
@@ -102,11 +153,12 @@ export class Renderer {
     return [(clientX - r.left - this.ox) / this.scale, (clientY - r.top - this.oy) / this.scale];
   }
 
-  pickLeaf(world: World, clientX: number, clientY: number): LeafPick | null {
+  /** The leaf nearest to a click or tap. Touch gets a larger reach than a mouse pointer. */
+  pickLeaf(world: World, clientX: number, clientY: number, touch = false): LeafPick | null {
     const [x, y] = this.toWorld(clientX, clientY);
     let best: LeafPick | null = null;
     let bestD = Infinity;
-    const reach = 16 / this.scale;
+    const reach = (touch ? 26 : 16) / this.scale;
     this.layouts.forEach((lay, slot) => {
       if (!lay || !world.plants[slot]) return;
       for (const l of lay.leaves) {
@@ -123,7 +175,6 @@ export class Renderer {
 
   draw(world: World, dosing: DosingStation, fs: FrameState, dt: number): void {
     const ctx = this.ctx;
-    const px = this.scale * this.dpr;
     const time = fs.time;
     const c = world.controls;
     const env = world.env;
@@ -133,6 +184,8 @@ export class Renderer {
       this.fade = 0;
     }
     this.fade = Math.min(1, this.fade + dt / 2);
+    this.updateCamera(dt, dosing.pending > 0);
+    const px = this.scale * this.dpr;
     const [vx0, vy0, vx1, vy1] = this.view();
 
     ctx.setTransform(px, 0, 0, px, this.ox * this.dpr, this.oy * this.dpr);
