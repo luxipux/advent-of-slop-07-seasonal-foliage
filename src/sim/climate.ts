@@ -1,5 +1,5 @@
 // Climate controls, season presets and the LED spectrum.
-import { clamp, mixRgb, type RGB } from './math.ts';
+import { mixRgb, type RGB } from './math.ts';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'];
@@ -19,7 +19,7 @@ export interface Controls {
   ecTarget: number;
   phTarget: number;
   pump: boolean;
-  /** Let the climate drift through a compressed year by itself. */
+  /** Let the year turn outside the glass (the view and the outdoor temperature). The greenhouse keeps its set points. */
   autoYear: boolean;
   /** Let the greenhouse gremlin cause trouble now and then. */
   incidents: boolean;
@@ -34,22 +34,38 @@ export const PRESETS: Record<Season, ClimateSettings & { phase: number }> = {
   winter: { photoperiod: 8, temp: 8, intensity: 0.25, redBlue: 0.5, white: 0.85, phase: 0.8 },
 };
 
-/** Length of the compressed year in days when the year runs by itself. */
+/** What a grower actually runs indoors. The player picks one, or sets the dials by hand. */
+export type GrowerPreset = 'evergreen' | 'overwinter';
+export const GROWER_PRESETS: Record<GrowerPreset, ClimateSettings> = {
+  // Long days, warm and bright: everything keeps growing, flowering and fruiting all year.
+  evergreen: { photoperiod: 16, temp: 22.5, intensity: 0.9, redBlue: 0.55, white: 0.7 },
+  // Cool, short, dim days: chillies drop their leaves and rest, as when overwintered on a windowsill.
+  overwinter: { photoperiod: 10, temp: 12, intensity: 0.35, redBlue: 0.5, white: 0.8 },
+};
+
+/** Which grower preset the current dials match, or null for manual settings. */
+export function matchPreset(c: ClimateSettings): GrowerPreset | null {
+  for (const [name, p] of Object.entries(GROWER_PRESETS) as [GrowerPreset, ClimateSettings][]) {
+    if (p.photoperiod === c.photoperiod && p.temp === c.temp && p.intensity === c.intensity && p.redBlue === c.redBlue && p.white === c.white) return name;
+  }
+  return null;
+}
+
+/** Length of the compressed outdoor year in days. */
 export const YEAR_DAYS = 48;
 export const LIGHTS_ON_HOUR = 6;
 
-/** Climate for a point of the compressed year: phase 0 is the spring equinox. */
-export function autoYearClimate(phase: number): ClimateSettings {
-  const s = Math.sin(Math.PI * 2 * phase);
-  // Temperature lags the day length by about a month, as outdoors.
-  const st = Math.sin(Math.PI * 2 * (phase - 0.09));
-  return {
-    photoperiod: Math.round((12 + 4.2 * s) * 4) / 4,
-    temp: Math.round((17.5 + 9.5 * st) * 2) / 2,
-    intensity: clamp(0.6 + 0.4 * s, 0.2, 1),
-    redBlue: clamp(0.55 - 0.25 * Math.sin(Math.PI * 2 * (phase - 0.3))),
-    white: 0.65,
-  };
+/** Outdoor season for a point of the compressed year: phase 0 is the spring equinox. */
+export function outdoorSeason(phase: number): Season {
+  const p = ((phase % 1) + 1) % 1;
+  return p < 0.25 ? 'spring' : p < 0.5 ? 'summer' : p < 0.75 ? 'autumn' : 'winter';
+}
+
+/** Outdoor air temperature, °C: lags the day length by about a month, colder at night. */
+export function outdoorTemp(phase: number, hour: number): number {
+  const year = Math.sin(Math.PI * 2 * (phase - 0.09));
+  const day = Math.sin((Math.PI * 2 * (hour - 9)) / 24);
+  return 9 + 11 * year + 4 * day;
 }
 
 export function isLightOn(hour: number, photoperiod: number): boolean {

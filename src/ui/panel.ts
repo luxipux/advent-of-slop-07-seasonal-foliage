@@ -4,8 +4,8 @@ import type { DosingStation } from '../render/dosing.ts';
 import { drawLeaf } from '../render/leaf.ts';
 import type { LeafPick } from '../render/renderer.ts';
 import {
-  ACHIEVEMENTS, DIAGNOSIS_LABELS, ledColor, NUTRIENT_INFO, NUTRIENTS, PRESETS, SEASONS,
-  type ClimateSettings, type Diagnosis, type DiagnosisResult, type Nut4, type Nutrient, type Season, type World,
+  ACHIEVEMENTS, DIAGNOSIS_LABELS, ledColor, matchPreset, NUTRIENT_INFO, NUTRIENTS,
+  type ClimateSettings, type GrowerPreset, type Diagnosis, type DiagnosisResult, type Nut4, type Nutrient, type Season, type World,
 } from '../sim/index.ts';
 import { h, s, setText } from './dom.ts';
 import { Knob } from './knob.ts';
@@ -19,7 +19,12 @@ export const SPEEDS = [
   { label: '3 days/s', title: 'Three greenhouse days per second', hours: 72 },
 ] as const;
 
-const SEASON_ICON: Record<Season, string> = { spring: '🌱', summer: '☀️', autumn: '🍂', winter: '❄️' };
+type PresetChoice = GrowerPreset | 'manual';
+const PRESET_LABEL: Record<PresetChoice, [string, string, string]> = {
+  evergreen: ['🌿', 'Evergreen', 'The default: 16 h of light at 22–24 °C. Everything keeps growing, flowering and fruiting, whatever the weather outside.'],
+  overwinter: ['🛌', 'Overwinter chillies', 'Cool, short, dim days, as on a winter windowsill. Chillies drop their leaves and rest; switch back and they wake up.'],
+  manual: ['🎛️', 'Manual', 'Your own settings. Short, cool days bring autumn colours; long, warm ones bring fresh growth and fruit.'],
+};
 export const SEASON_NAME: Record<Season, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
 const GUESSES: Diagnosis[] = ['n', 'mg', 'fe', 'k', 'salt', 'chill', 'autumn', 'healthy'];
 
@@ -44,7 +49,8 @@ export class Panel {
   private readonly sections = new Map<Tab, HTMLElement>();
   private readonly tabButtons = new Map<Tab, HTMLButtonElement>();
   private readonly sliders: Slider[] = [];
-  private readonly presetButtons = new Map<Season, HTMLButtonElement>();
+  private readonly presetButtons = new Map<PresetChoice, HTMLButtonElement>();
+  private presetNote!: HTMLElement;
   private readonly speedButtons: HTMLButtonElement[] = [];
   private playButton!: HTMLButtonElement;
   private soundButton!: HTMLButtonElement;
@@ -146,19 +152,26 @@ export class Panel {
   private buildClimate(): HTMLElement {
     const c = this.world.controls;
     const presets = h('div', { class: 'presets' });
-    for (const season of SEASONS) {
-      const b = h('button', { class: 'preset', onclick: () => { this.world.applyPreset(season); this.refresh(true); } },
-        h('span', { class: 'preset-icon', 'aria-hidden': 'true' }, SEASON_ICON[season]), SEASON_NAME[season]);
-      this.presetButtons.set(season, b);
+    for (const choice of ['evergreen', 'overwinter', 'manual'] as const) {
+      const [icon, label] = PRESET_LABEL[choice];
+      const b = h('button', {
+        class: 'preset',
+        onclick: () => {
+          if (choice === 'manual') this.sliders[0]?.input.focus();
+          else this.world.applyGrowerPreset(choice);
+          this.refresh(true);
+        },
+      }, h('span', { class: 'preset-icon', 'aria-hidden': 'true' }, icon), label);
+      this.presetButtons.set(choice, b);
       presets.append(b);
     }
+    this.presetNote = h('p', { class: 'note' });
     this.autoYear = h('input', { type: 'checkbox', onchange: () => { c.autoYear = this.autoYear.checked; } });
     const slider = (key: keyof ClimateSettings, label: string, min: number, max: number, step: number, format: (v: number) => string, cls = ''): HTMLElement => {
       const input = h('input', { type: 'range', min, max, step, class: cls, 'aria-label': label });
       const out = h('output', { class: 'value' });
       input.addEventListener('input', () => {
         c[key] = Number(input.value);
-        c.autoYear = false;
         this.refresh(true);
       });
       this.sliders.push({ input, out, key, format });
@@ -168,10 +181,11 @@ export class Panel {
     this.pump = h('input', { type: 'checkbox', checked: true, onchange: () => { c.pump = this.pump.checked; } });
     this.pumpWarn = h('p', { class: 'note warn', hidden: true }, 'No flow: the roots in the channels dry out within hours.');
     return h('section', { class: 'sec' },
-      h('h2', {}, 'Seasons on a dial'),
-      h('p', { class: 'note' }, 'Pick a season, or set day length, warmth and light yourself. The plants answer over days, not seconds.'),
+      h('h2', {}, 'Climate inside'),
+      h('p', { class: 'note' }, 'Outside, the year turns by itself. Inside, the greenhouse holds your set points. The plants answer over days, not seconds.'),
       presets,
-      h('label', { class: 'switch' }, this.autoYear, h('span', {}, 'Let the year run by itself (48 days)')),
+      this.presetNote,
+      h('label', { class: 'switch' }, this.autoYear, h('span', {}, 'Let the year turn outside (48 days)')),
       slider('photoperiod', 'Day length', 0, 24, 0.25, (v) => `${fmtHours(v)} light`),
       slider('temp', 'Temperature', 2, 36, 0.5, (v) => `${v.toFixed(1)} °C`),
       h('h3', {}, 'LED bars', this.swatch),
@@ -363,11 +377,9 @@ export class Panel {
       this.pump.checked = c.pump;
       this.pumpWarn.hidden = c.pump;
       this.swatch.style.background = `rgb(${ledColor(c.redBlue, c.white).map((x) => x | 0).join(',')})`;
-      for (const [season, b] of this.presetButtons) {
-        const p = PRESETS[season];
-        const on = !c.autoYear && p.photoperiod === c.photoperiod && p.temp === c.temp && p.intensity === c.intensity && p.redBlue === c.redBlue && p.white === c.white;
-        b.setAttribute('aria-pressed', String(on));
-      }
+      const active: PresetChoice = matchPreset(c) ?? 'manual';
+      for (const [choice, b] of this.presetButtons) b.setAttribute('aria-pressed', String(choice === active));
+      setText(this.presetNote, PRESET_LABEL[active][2]);
     } else if (this.tab === 'solution') {
       const sol = w.solution;
       this.ecKnob.set(c.ecTarget);
@@ -473,7 +485,7 @@ export class Panel {
 function hint(id: string): string {
   const hints: Record<string, string> = {
     'first-harvest': 'Pick something.', 'pepper-50': 'Lots of chillies.', dragon: 'Grow a really hot one.', 'leaf-peeper': 'Watch the leaves fall.',
-    doctor: 'Diagnose correctly, five times.', quack: 'Diagnose badly.', vivaldi: 'See every season.', overwinter: 'Put a chilli to sleep, then wake it.',
+    doctor: 'Diagnose correctly, five times.', quack: 'Diagnose badly.', vivaldi: 'Let a whole year pass outside.', overwinter: 'Put a chilli to sleep, then wake it.',
     'midnight-sun': 'Never switch the lights off.', salad: 'Lettuce, lots of it.', pesto: 'Basil, lots of it.', goldberg: 'Dose by hand, often.',
     'dead-sea': 'Way too much salt.', leafba: 'Let the robot do its job.',
   };

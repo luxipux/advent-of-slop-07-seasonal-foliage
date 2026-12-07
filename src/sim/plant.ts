@@ -107,6 +107,13 @@ export const tempFactor = (s: CropSpec, t: number): number => {
   return t < s.tOpt ? Math.pow((t - s.tMin) / (s.tOpt - s.tMin), 0.8) : (s.tMax - t) / (s.tMax - s.tOpt);
 };
 
+/**
+ * A fruit counts as ripe, and can be picked, once it has its full colour. Past this point it only
+ * goes on maturing on the plant.
+ */
+export const RIPE = 0.8;
+export const isRipe = (f: Fruit): boolean => f.stage === 'fruit' && f.ripe >= RIPE;
+
 /** Pepper and tomato flowers only set fruit in a band of temperatures. */
 export const fruitSetFactor = (t: number): number => smoothstep(12.5, 17, t) * (1 - smoothstep(30, 35, t));
 
@@ -435,12 +442,10 @@ export function stepPlant(p: Plant, env: Env, avail: Nut4, ec: number, pump: boo
         p.carbon = Math.max(0, p.carbon - g * 0.12);
       }
       f.heat = approach(f.heat, p.stress, dt, 5);
-      if (f.size > 0.8 && f.ripe < 1) {
-        f.ripe = Math.min(1, f.ripe + 0.085 * (0.3 + 0.7 * tf) * dt);
-        if (f.ripe >= 1 && p.cultivar.shu > 0) {
-          // Mild stress, heat and strong light push capsaicin up.
-          f.shu = Math.round(p.cultivar.shu * (0.7 + 0.9 * f.heat) * rng.range(0.9, 1.1));
-        }
+      if (f.size > 0.8 && f.ripe < 1) f.ripe = Math.min(1, f.ripe + 0.085 * (0.3 + 0.7 * tf) * dt);
+      if (f.ripe >= RIPE && f.shu === 0 && p.cultivar.shu > 0) {
+        // Heat is fixed as the pod colours up. Mild stress, warmth and strong light push capsaicin up.
+        f.shu = Math.round(p.cultivar.shu * (0.7 + 0.9 * f.heat) * rng.range(0.9, 1.1));
       }
     }
   }
@@ -483,7 +488,7 @@ export function leafCause(leaf: Leaf): Diagnosis {
 export function isHarvestable(p: Plant): boolean {
   if (p.spec.kind === 'lettuce') return (p.leaves.length >= 14 && p.age > 18) || p.bolt > 0.35;
   if (p.spec.kind === 'basil') return p.age - p.pickedAt > 6 && p.leaves.filter((l) => l.size > l.targetSize * 0.7).length >= 12;
-  return p.fruits.some((f) => f.stage === 'fruit' && f.ripe >= 1);
+  return p.fruits.some(isRipe);
 }
 
 export function snapshotLeaf(leaf: Leaf): Leaf {

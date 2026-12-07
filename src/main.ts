@@ -3,7 +3,7 @@ import './style.css';
 import { Sound } from './audio.ts';
 import { DosingStation } from './render/dosing.ts';
 import { Renderer, type LeafPick } from './render/renderer.ts';
-import { autoYearClimate, PARTICLE_DT, World, type SimEvent } from './sim/index.ts';
+import { PARTICLE_DT, World, type SimEvent } from './sim/index.ts';
 import { h, setText } from './ui/dom.ts';
 import { Panel, SEASON_NAME, SPEEDS } from './ui/panel.ts';
 
@@ -12,11 +12,11 @@ if (app === null) throw new Error('Missing #app in index.html');
 
 const params = new URLSearchParams(location.search);
 const world = new World(Number(params.get('seed') ?? 7));
-// The plants arrive four weeks old at dawn, then the year carries on from late spring.
+// The plants arrive four weeks old at dawn. Outside, the year carries on from late spring; inside, the
+// greenhouse runs the grower's evergreen set points until the player changes them.
 world.prewarm(28 - 2 / 24);
 world.yearPhase = 0.12;
 world.controls.autoYear = true;
-Object.assign(world.controls, autoYearClimate(world.yearPhase));
 
 const sound = new Sound();
 const dosing = new DosingStation();
@@ -113,7 +113,7 @@ function handle(e: SimEvent): void {
       sound.alert();
       break;
     case 'season':
-      toast(`It feels like ${SEASON_NAME[e.season].toLowerCase()} in here now.`, 'season');
+      toast(`Outside, it is ${SEASON_NAME[e.season].toLowerCase()} now. Inside, your set points hold.`, 'season');
       break;
     case 'message':
       toast(e.text, 'message');
@@ -128,11 +128,11 @@ function updateHud(): void {
   const hour = world.hour;
   setText(hudDay, `Day ${world.day}`);
   setText(hudTime, `${pad(Math.floor(hour))}:${pad(Math.floor((hour % 1) * 60))}`);
-  setText(hudSeason, `${SEASON_NAME[world.season]}${c.autoYear ? ', year running' : ''}`);
+  setText(hudSeason, `${SEASON_NAME[world.season]} outside, ${Math.round(world.outdoorTemp)} °C`);
   const on = world.env.lightOn;
   const off = (6 + c.photoperiod) % 24;
   setText(hudLight, c.photoperiod >= 24 ? 'LEDs on all day' : c.photoperiod <= 0 ? 'LEDs off' : on ? `LEDs on until ${pad(Math.floor(off))}:${pad(Math.round((off % 1) * 60))}` : 'LEDs off until 06:00');
-  setText(hudTemp, `${world.airTemp.toFixed(1)} °C`);
+  setText(hudTemp, `Inside ${world.airTemp.toFixed(1)} °C`);
   const ripe = world.harvestableCount();
   hudRipe.hidden = ripe === 0;
   setText(hudRipe, `🧺 ${ripe} ripe`);

@@ -1,7 +1,7 @@
 // Headless tests of the simulation: `pnpm test` (Node's own test runner, types stripped by Node).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leafCause, newParticles, Rng, spawnLeaf, stepParticles, STEP_DAYS, SURFACES, World, type Plant } from '../src/sim/index.ts';
+import { GROWER_PRESETS, isRipe, leafCause, newParticles, RIPE, Rng, spawnLeaf, stepParticles, STEP_DAYS, SURFACES, World, type Plant } from '../src/sim/index.ts';
 
 const days = (w: World, d: number): void => {
   const n = Math.round(d / STEP_DAYS);
@@ -178,4 +178,58 @@ test('the gremlin strikes now and then', () => {
   w.controls.incidents = true;
   days(w, 20);
   assert.ok(w.drainEvents().some((e) => e.type === 'incident'));
+});
+
+test('the year turns outside the glass; inside, the grower set points hold', () => {
+  const w = world();
+  w.controls.autoYear = true;
+  const seasons = new Set<string>();
+  let outMin = Infinity;
+  let outMax = -Infinity;
+  let airMin = Infinity;
+  let airMax = -Infinity;
+  for (let i = 0; i < Math.round(48 / STEP_DAYS); i++) {
+    w.step();
+    seasons.add(w.season);
+    outMin = Math.min(outMin, w.outdoorTemp);
+    outMax = Math.max(outMax, w.outdoorTemp);
+    airMin = Math.min(airMin, w.airTemp);
+    airMax = Math.max(airMax, w.airTemp);
+  }
+  assert.equal(seasons.size, 4, 'all four seasons pass outside');
+  assert.ok(outMin < 2 && outMax > 18, `outdoor ${outMin.toFixed(1)}..${outMax.toFixed(1)} °C`);
+  const e = GROWER_PRESETS.evergreen;
+  assert.deepEqual(
+    { photoperiod: w.controls.photoperiod, temp: w.controls.temp, intensity: w.controls.intensity },
+    { photoperiod: e.photoperiod, temp: e.temp, intensity: e.intensity },
+  );
+  assert.ok(airMin > 20 && airMax < 25.5, `indoor air ${airMin.toFixed(1)}..${airMax.toFixed(1)} °C`);
+  const leaves = peppers(w).flatMap((p) => p.leaves.filter((l) => !l.cot));
+  const yellow = leaves.filter((l) => l.chl < 0.7).length / leaves.length;
+  assert.ok(yellow < 0.1, `yellowing chilli leaves through an outdoor winter: ${yellow.toFixed(2)}`);
+  for (const p of peppers(w)) assert.ok(p.dormancy < 0.1, 'evergreen chillies never go dormant');
+  // Overwintering is the grower's choice: the preset rests the chillies.
+  w.applyGrowerPreset('overwinter');
+  days(w, 12);
+  for (const p of peppers(w)) assert.ok(p.dormancy > 0.5, `overwinter dormancy ${p.dormancy.toFixed(2)}`);
+});
+
+test('pods in full colour can be picked, are counted and get a Scoville reading', () => {
+  const w = world();
+  // Wait until a chilli is fully coloured but not yet at the end of maturing on the plant.
+  let pod = null;
+  for (let d = 0; d < 40 && !pod; d++) {
+    days(w, 0.5);
+    pod = peppers(w).flatMap((p) => p.fruits).find((f) => f.stage === 'fruit' && f.ripe >= RIPE && f.ripe < 1) ?? null;
+  }
+  assert.ok(pod, 'a coloured pod appears');
+  assert.ok(isRipe(pod) && pod.shu > 0, 'coloured means ripe, with its heat already set');
+  const ripeChillies = peppers(w).flatMap((p) => p.fruits).filter(isRipe).length;
+  assert.ok(w.harvestableCount() >= ripeChillies);
+  const r = w.harvest();
+  assert.equal(r.peppers, ripeChillies);
+  assert.equal(w.stats.peppers, ripeChillies);
+  assert.ok(w.stats.lastShu > 0 && w.stats.maxShu >= w.stats.lastShu, `Scoville ${w.stats.lastShu}`);
+  assert.ok(!peppers(w).some((p) => p.fruits.includes(pod)), 'the picked pod is gone from the plant');
+  assert.equal(peppers(w).flatMap((p) => p.fruits).filter(isRipe).length, 0);
 });

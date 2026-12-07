@@ -1,6 +1,6 @@
 // Draws a World onto a canvas. Reads the simulation, never changes it.
 import {
-  clamp, ledColor, mixRgb, SLOTS, TOWERS, WORLD,
+  clamp, classifySeason, ledColor, mixRgb, SLOTS, TOWERS, WORLD,
   type FallingLeaf, type Litter, type Season, type World,
 } from '../sim/index.ts';
 import { bushLayout, type BushLayout } from './bush.ts';
@@ -205,7 +205,8 @@ export class Renderer {
     drawFan(ctx, time);
     drawLedBars(ctx, c, env.lightOn || fs.speedHours >= 24);
     drawPlumbing(ctx, c.pump, time);
-    drawTowers(ctx, c.pump, time, world.season);
+    // The herbs in the spare ports are indoors: they follow the greenhouse climate, not the weather.
+    drawTowers(ctx, c.pump, time, classifySeason(c.photoperiod, c.temp, 0));
     drawReservoir(ctx, world.solution, c.pump, time, dosing.duckBob);
     dosing.draw(ctx, time, world.solution, c.ecTarget, c.phTarget);
 

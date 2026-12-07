@@ -1,5 +1,5 @@
 // Drawing a whole plant from its bush layout: stems, leaves, flowers, trusses and fruit.
-import { clamp, mixRgb, smoothstep, type Fruit, type Plant, type RGB } from '../sim/index.ts';
+import { clamp, mixRgb, RIPE, smoothstep, type Fruit, type Plant, type RGB } from '../sim/index.ts';
 import type { BushFruitPos, BushLayout } from './bush.ts';
 import { css, drawLeaf } from './leaf.ts';
 
@@ -8,7 +8,9 @@ const UNRIPE: RGB = [36, 98, 34];
 export function fruitColor(p: Plant, f: Fruit): RGB {
   const c = p.cultivar;
   const unripe: RGB = c.crop === 'tomato' ? [96, 156, 60] : UNRIPE;
-  return f.ripe < 0.5 ? mixRgb(unripe, c.midColor, f.ripe * 2) : mixRgb(c.midColor, c.fruitColor, (f.ripe - 0.5) * 2);
+  // Full colour exactly when the fruit becomes pickable (RIPE), so what looks ripe can be harvested.
+  const t = clamp(f.ripe / RIPE);
+  return t < 0.5 ? mixRgb(unripe, c.midColor, t * 2) : mixRgb(c.midColor, c.fruitColor, (t - 0.5) * 2);
 }
 
 export function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, lay: BushLayout, px: number, time: number): void {

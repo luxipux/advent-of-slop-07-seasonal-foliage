@@ -1,7 +1,7 @@
 // The whole greenhouse. Advanced in fixed steps of SIM_STEP_MINUTES of greenhouse time; no DOM, no
 // wall clock, all randomness from seeded generators, so it runs the same in a browser and in a test.
 import {
-  autoYearClimate, classifySeason, isLightOn, PRESETS, spectrum, YEAR_DAYS,
+  GROWER_PRESETS, isLightOn, outdoorSeason, outdoorTemp, PRESETS, spectrum, YEAR_DAYS, type GrowerPreset,
   type Controls, type Env, type Season,
 } from './climate.ts';
 import { SLOT_CULTIVARS } from './crops.ts';
@@ -10,7 +10,7 @@ import { layoutPlant } from './layout.ts';
 import { approach } from './math.ts';
 import { availability, NUTRIENTS, nut4, type Nutrient, type Solution } from './nutrients.ts';
 import { newParticles, spawnLeaf, stepParticles, type Particles } from './particles.ts';
-import { createPlant, isHarvestable, leafCause, snapshotLeaf, stepPlant, type Diagnosis, type Plant, type PlantOut } from './plant.ts';
+import { createPlant, isHarvestable, isRipe, leafCause, snapshotLeaf, stepPlant, type Diagnosis, type Plant, type PlantOut } from './plant.ts';
 import { Rng } from './rng.ts';
 
 export const SIM_STEP_MINUTES = 5;
@@ -72,7 +72,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'leaf-peeper', title: 'Leaf peeper', text: '200 leaves have fallen.', test: (w) => w.stats.fallen >= 200 },
   { id: 'doctor', title: 'Plant doctor', text: '5 correct diagnoses.', test: (w) => w.stats.diagCorrect >= 5 },
   { id: 'quack', title: 'Quack', text: '3 wrong diagnoses. The basil wants a second opinion.', test: (w) => w.stats.diagWrong >= 3 },
-  { id: 'vivaldi', title: 'Vivaldi', text: 'All four seasons under one roof.', test: (w) => w.stats.seasonsSeen.length >= 4 },
+  { id: 'vivaldi', title: 'Vivaldi', text: 'A whole year has turned outside the glass.', test: (w) => w.stats.seasonsSeen.length >= 4 },
   { id: 'overwinter', title: 'Overwintered', text: 'A chilli went dormant and woke up again.', test: (w) => w.stats.overwintered > 0 },
   { id: 'midnight-sun', title: 'Midnight sun', text: '72 hours of light without a night.', test: (w) => w.stats.midnightHours >= 72 },
   { id: 'salad', title: 'Salad days', text: '10 heads of lettuce.', test: (w) => w.stats.lettuce >= 10 },
@@ -119,18 +119,16 @@ export class World {
   controls: Controls;
   time = 8 / 24;
   steps = 0;
-  yearPhase = PRESETS.spring.phase;
+  /** Where the outdoor year is, 0 to 1 from the spring equinox. Only the view outside follows it. */
+  yearPhase = 0.05;
   airTemp: number;
+  /** Outdoor air temperature, °C, for the display. The greenhouse heating and cooling keep their set point. */
+  outdoorTemp = 10;
   solution: Solution;
   plants: (Plant | null)[];
   sowTimers: number[];
-  pFast: number;
-  tFast: number;
-  tSlow: number;
-  pSlow: number;
+  /** The season outside the glass. */
   season: Season = 'spring';
-  private seasonCandidate: Season = 'spring';
-  private seasonSince = 0;
   stats: Stats;
   achievements = new Set<string>();
   events: SimEvent[] = [];
@@ -142,14 +140,10 @@ export class World {
   constructor(seed = 7) {
     this.rng = new Rng(seed);
     this.prng = new Rng(seed * 7919 + 13);
-    const spring = PRESETS.spring;
-    this.controls = {
-      photoperiod: spring.photoperiod, temp: spring.temp, intensity: spring.intensity, redBlue: spring.redBlue, white: spring.white,
-      ecTarget: 1.8, phTarget: 5.9, pump: true, autoYear: false, incidents: true,
-    };
-    this.airTemp = spring.temp;
-    this.pFast = this.pSlow = spring.photoperiod;
-    this.tFast = this.tSlow = spring.temp;
+    // A grower's default: long, warm, bright days all year round.
+    this.controls = { ...GROWER_PRESETS.evergreen, ecTarget: 1.8, phTarget: 5.9, pump: true, autoYear: false, incidents: true };
+    this.airTemp = this.controls.temp;
+    this.season = outdoorSeason(this.yearPhase);
     this.solution = { ec: 1.8, ph: 5.9, ratio: nut4(1) };
     this.plants = SLOTS.map((slot) => this.sow(slot.index));
     this.sowTimers = SLOTS.map(() => 0);
@@ -208,10 +202,9 @@ export class World {
     const c = this.controls;
     this.time += dt;
     this.steps++;
-    if (c.autoYear) {
-      this.yearPhase = (this.yearPhase + dt / YEAR_DAYS) % 1;
-      Object.assign(c, autoYearClimate(this.yearPhase));
-    }
+    // The year turns outside; inside, the grower's set points hold.
+    if (c.autoYear) this.yearPhase = (this.yearPhase + dt / YEAR_DAYS) % 1;
+    this.outdoorTemp = outdoorTemp(this.yearPhase, this.hour);
     const env = this.makeEnv();
     // Heating and cooling chase the set point; the lamps warm the room a little while they are on.
     this.airTemp = approach(this.airTemp, c.temp + (env.lightOn ? 1.5 : -1.5), dt, 0.08);
@@ -219,7 +212,7 @@ export class World {
     this.env = env;
 
     this.updateSolution(dt);
-    this.updateSeason(dt);
+    this.updateSeason();
     if (c.photoperiod >= 24) this.stats.midnightHours += dt * 24;
     else this.stats.midnightHours = 0;
     this.stats.maxEc = Math.max(this.stats.maxEc, this.solution.ec);
@@ -280,25 +273,12 @@ export class World {
     }
   }
 
-  private updateSeason(dt: number): void {
-    const c = this.controls;
-    this.pFast = approach(this.pFast, c.photoperiod, dt, 1);
-    this.pSlow = approach(this.pSlow, c.photoperiod, dt, 6);
-    this.tFast = approach(this.tFast, c.temp, dt, 1);
-    this.tSlow = approach(this.tSlow, c.temp, dt, 6);
-    const trend = (this.tFast - this.tSlow) / 5 + ((this.pFast - this.pSlow) / 5) * 1.5;
-    const s = classifySeason(this.pFast, this.tFast, trend);
-    if (s !== this.seasonCandidate) {
-      this.seasonCandidate = s;
-      this.seasonSince = 0;
-    } else if (s !== this.season) {
-      this.seasonSince += dt;
-      if (this.seasonSince > 0.6) {
-        this.season = s;
-        if (!this.stats.seasonsSeen.includes(s)) this.stats.seasonsSeen.push(s);
-        this.events.push({ type: 'season', season: s });
-      }
-    }
+  private updateSeason(): void {
+    const s = outdoorSeason(this.yearPhase);
+    if (s === this.season) return;
+    this.season = s;
+    if (!this.stats.seasonsSeen.includes(s)) this.stats.seasonsSeen.push(s);
+    this.events.push({ type: 'season', season: s });
   }
 
   private dropLeaves(p: Plant): void {
@@ -344,10 +324,18 @@ export class World {
     return e;
   }
 
+  /** Sets the indoor climate to a grower preset. The outdoor year is not affected. */
+  applyGrowerPreset(name: GrowerPreset): void {
+    Object.assign(this.controls, GROWER_PRESETS[name]);
+  }
+
+  /**
+   * Sets the indoor climate to mimic an outdoor season (spring, summer, autumn, winter), for experiments
+   * and tests. The outdoor year is not affected.
+   */
   applyPreset(season: Season): void {
     const p = PRESETS[season];
-    Object.assign(this.controls, { photoperiod: p.photoperiod, temp: p.temp, intensity: p.intensity, redBlue: p.redBlue, white: p.white, autoYear: false });
-    this.yearPhase = p.phase;
+    Object.assign(this.controls, { photoperiod: p.photoperiod, temp: p.temp, intensity: p.intensity, redBlue: p.redBlue, white: p.white });
   }
 
   dose(n: Nutrient): void {
@@ -370,7 +358,7 @@ export class World {
         case 'pepper':
         case 'tomato':
           p.fruits = p.fruits.filter((f) => {
-            if (f.stage !== 'fruit' || f.ripe < 1) return true;
+            if (!isRipe(f)) return true;
             if (p.spec.kind === 'tomato') r.tomatoes++;
             else {
               r.peppers++;
@@ -435,7 +423,7 @@ export class World {
     let n = 0;
     for (const p of this.plants) {
       if (!p || !isHarvestable(p)) continue;
-      if (p.spec.kind === 'pepper' || p.spec.kind === 'tomato') n += p.fruits.filter((f) => f.stage === 'fruit' && f.ripe >= 1).length;
+      if (p.spec.kind === 'pepper' || p.spec.kind === 'tomato') n += p.fruits.filter(isRipe).length;
       else n++;
     }
     return n;
